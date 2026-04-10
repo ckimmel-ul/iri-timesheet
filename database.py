@@ -2,7 +2,7 @@
 # File: database.py
 # Description: Firestore database layer for the Time Entry System.
 # Author: Roo Code / Elite Python Architect
-# Version: 1.1.0
+# Version: 2.0.0
 # Date: 2026-04-10
 # Notes: Includes JSON-based local persistence for development mode.
 # ==============================================================================
@@ -14,61 +14,114 @@ from typing import List, Optional, Dict, Any
 from google.cloud import firestore
 from fastapi import HTTPException
 
-LOCAL_TESTING = os.getenv("LOCAL_TESTING", "false").lower() == "true"
-LOCAL_STORAGE_FILE = "local_db.json"
+LOCAL_TESTING: bool = os.getenv("LOCAL_TESTING", "false").lower() == "true"
+LOCAL_STORAGE_FILE: str = "local_db.json"
 
 class MockDoc:
-    def __init__(self, data, doc_id):
+    """
+    Mock Firestore Document object for local testing.
+    """
+    def __init__(self, data: Dict[str, Any], doc_id: str):
+        """
+        Initialize MockDoc with data and id.
+        """
         self._data = data
         self.id = doc_id
-    def to_dict(self):
+
+    def to_dict(self) -> Dict[str, Any]:
+        """
+        Return the document data as a dictionary.
+        """
         return self._data
 
 class MockQuery:
-    def __init__(self, data):
+    """
+    Mock Firestore Query object for local testing.
+    """
+    def __init__(self, data: List[Dict[str, Any]]):
+        """
+        Initialize MockQuery with a list of data.
+        """
         self.data = data
-    def order_by(self, field, direction=None): 
-        # Basic sorting for mock
+
+    def order_by(self, field: str, direction: Any = None) -> 'MockQuery':
+        """
+        Sort the query results.
+        """
         try:
             self.data.sort(key=lambda x: x.get(field, ""), reverse=(direction == firestore.Query.DESCENDING))
-        except: pass
+        except Exception:
+            pass
         return self
-    def limit(self, *args, **kwargs): return self
-    def where(self, field, op, value):
-        def get_val(d):
+
+    def limit(self, *args: Any, **kwargs: Any) -> 'MockQuery':
+        """
+        Limit results (currently no-op for mock).
+        """
+        return self
+
+    def where(self, field: str, op: str, value: Any) -> 'MockQuery':
+        """
+        Filter results based on conditions.
+        """
+        def get_val(d: Dict[str, Any]) -> Any:
             v = d.get(field)
             if isinstance(v, date) and not isinstance(v, datetime):
                 return datetime.combine(v, datetime.min.time())
             if isinstance(v, str):
-                try: return datetime.fromisoformat(v)
-                except: pass
+                try:
+                    return datetime.fromisoformat(v)
+                except Exception:
+                    pass
             return v
+        
         compare_value = value
         if isinstance(value, date) and not isinstance(value, datetime):
             compare_value = datetime.combine(value, datetime.min.time())
-        if op == "==": self.data = [d for d in self.data if get_val(d) == compare_value]
-        elif op == ">=": self.data = [d for d in self.data if get_val(d) >= compare_value]
-        elif op == "<": self.data = [d for d in self.data if get_val(d) < compare_value]
-        elif op == "<=": self.data = [d for d in self.data if get_val(d) <= compare_value]
+        
+        if op == "==":
+            self.data = [d for d in self.data if get_val(d) == compare_value]
+        elif op == ">=":
+            self.data = [d for d in self.data if get_val(d) >= compare_value]
+        elif op == "<":
+            self.data = [d for d in self.data if get_val(d) < compare_value]
+        elif op == "<=":
+            self.data = [d for d in self.data if get_val(d) <= compare_value]
         return self
-    def stream(self):
+
+    def stream(self) -> List[MockDoc]:
+        """
+        Return a list of MockDoc objects.
+        """
         return [MockDoc(d, d.get('id', f"mock_{i}")) for i, d in enumerate(self.data)]
 
 class MockCollection:
-    def __init__(self, name, parent_db):
+    """
+    Mock Firestore Collection object for local testing.
+    """
+    def __init__(self, name: str, parent_db: 'Database'):
+        """
+        Initialize MockCollection with name and parent database.
+        """
         self.name = name
         self.parent_db = parent_db
-        self.storage = []
-    def document(self, doc_id=None):
+        self.storage: List[Dict[str, Any]] = []
+
+    def document(self, doc_id: Optional[str] = None) -> Any:
+        """
+        Return a mock document reference.
+        """
         class Ref:
-            def __init__(self, coll, d_id):
+            def __init__(self, coll: 'MockCollection', d_id: Optional[str]):
                 self.coll = coll
                 self.id = d_id or f"{coll.name}_{datetime.now().timestamp()}"
-            def set(self, data):
+            
+            def set(self, data: Dict[str, Any]) -> None:
                 data_copy = {**data}
                 # Convert dates to strings for JSON
                 for k, v in data_copy.items():
-                    if isinstance(v, (datetime, date)): data_copy[k] = v.isoformat()
+                    if isinstance(v, (datetime, date)):
+                        data_copy[k] = v.isoformat()
                 
                 for i, existing in enumerate(self.coll.storage):
                     if existing.get('id') == self.id:
@@ -77,22 +130,45 @@ class MockCollection:
                         return
                 self.coll.storage.append({**data_copy, 'id': self.id})
                 self.coll.parent_db._save_to_disk()
-            def get(self):
+
+            def get(self) -> MockDoc:
                 for d in self.coll.storage:
                     if d.get('id') == self.id:
-                        # Convert back to date/datetime if needed for logic
                         return MockDoc(d, self.id)
                 raise HTTPException(status_code=404, detail="Not found")
-            def delete(self):
+
+            def delete(self) -> None:
                 self.coll.storage = [d for d in self.coll.storage if d.get('id') != self.id]
                 self.coll.parent_db._save_to_disk()
+        
         return Ref(self, doc_id)
-    def where(self, field, op, value): return MockQuery(list(self.storage)).where(field, op, value)
-    def order_by(self, field, direction=None): return MockQuery(list(self.storage)).order_by(field, direction)
-    def stream(self): return [MockDoc(d, d.get('id')) for d in self.storage]
+
+    def where(self, field: str, op: str, value: Any) -> MockQuery:
+        """
+        Perform a query on the collection.
+        """
+        return MockQuery(list(self.storage)).where(field, op, value)
+
+    def order_by(self, field: str, direction: Any = None) -> MockQuery:
+        """
+        Sort results in the collection.
+        """
+        return MockQuery(list(self.storage)).order_by(field, direction)
+
+    def stream(self) -> List[MockDoc]:
+        """
+        Stream documents from the collection.
+        """
+        return [MockDoc(d, d.get('id', "")) for d in self.storage]
 
 class Database:
+    """
+    Database abstraction layer for Firestore or Local storage.
+    """
     def __init__(self):
+        """
+        Initialize the database connection or mock environment.
+        """
         if LOCAL_TESTING:
             self.db = None
             self.collections = {
@@ -107,7 +183,10 @@ class Database:
             self.db = firestore.Client()
             self.collections = {}
 
-    def _load_from_disk(self):
+    def _load_from_disk(self) -> None:
+        """
+        Load data from local JSON file.
+        """
         if os.path.exists(LOCAL_STORAGE_FILE):
             try:
                 with open(LOCAL_STORAGE_FILE, "r") as f:
@@ -122,8 +201,12 @@ class Database:
         else:
             self._load_mock_data()
 
-    def _save_to_disk(self):
-        if not LOCAL_TESTING: return
+    def _save_to_disk(self) -> None:
+        """
+        Save data to local JSON file.
+        """
+        if not LOCAL_TESTING:
+            return
         data = {k: v.storage for k, v in self.collections.items()}
         try:
             with open(LOCAL_STORAGE_FILE, "w") as f:
@@ -131,22 +214,32 @@ class Database:
         except Exception as e:
             print(f"Disk Save Error: {e}")
 
-    def _load_mock_data(self):
+    def _load_mock_data(self) -> None:
+        """
+        Load initial lookup data into the mock database.
+        """
         try:
-            with open("imported_lookups.json", "r") as f:
-                lookups = json.load(f)
-                for c in lookups["companies"]:
-                    self.collections["companies"].storage.append(c)
-                for p in lookups["projects"]:
-                    if 'id' not in p: p['id'] = p['name'].lower().replace(' ', '_')
-                    p['company_id'] = p['company'].lower()
-                    self.collections["projects"].storage.append(p)
-            self._save_to_disk()
+            lookup_file = "imported_lookups.json"
+            if os.path.exists(lookup_file):
+                with open(lookup_file, "r") as f:
+                    lookups = json.load(f)
+                    for c in lookups.get("companies", []):
+                        self.collections["companies"].storage.append(c)
+                    for p in lookups.get("projects", []):
+                        if 'id' not in p:
+                            p['id'] = p['name'].lower().replace(' ', '_')
+                        p['company_id'] = p['company'].lower()
+                        self.collections["projects"].storage.append(p)
+                self._save_to_disk()
         except Exception as e:
             print(f"Initial Import Warning: {e}")
 
-    def collection(self, name: str):
-        if LOCAL_TESTING: return self.collections[name]
+    def collection(self, name: str) -> Any:
+        """
+        Access a Firestore collection or its mock.
+        """
+        if LOCAL_TESTING:
+            return self.collections[name]
         return self.db.collection(name)
 
 db_instance = Database()

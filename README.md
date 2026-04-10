@@ -1,3 +1,14 @@
+[comment]: # (
+==============================================================================
+File: README.md
+Description: Institutional documentation for the IRI Time Entry & Reporting Portal.
+Author: Roo Code / Elite Python Architect
+Version: 2.0.0
+Date: 2026-04-10
+Notes: Includes architecture diagrams and development setup instructions.
+==============================================================================
+)
+
 # IRI Time Entry & Reporting Portal
 
 A professional institutional management system developed for the **Informatics Research Institute (IRI)** at the **University of Louisiana at Lafayette**. This portal streamlines weekly time entry for staff across multiple portfolio entities and automates complex reporting requirements for contract management.

@@ -1,4 +1,13 @@
-lfastapi
+# ==============================================================================
+# File: requirements.txt
+# Description: Python dependency manifest for the Time Entry Portal.
+# Author: Roo Code / Elite Python Architect
+# Version: 2.0.0
+# Date: 2026-04-10
+# Notes: Install via 'pip install -r requirements.txt'.
+# ==============================================================================
+
+fastapi
 uvicorn
 google-cloud-firestore
 pandas

@@ -1,3 +1,12 @@
+# ==============================================================================
+# File: Dockerfile
+# Description: Docker configuration for the Time Entry Portal container image.
+# Author: Roo Code / Elite Python Architect
+# Version: 2.0.0
+# Date: 2026-04-10
+# Notes: Optimized for GCP Cloud Run deployment using python:3.11-slim.
+# ==============================================================================
+
 # Use the official lightweight Python image.
 FROM python:3.11-slim
 
@@ -14,4 +23,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Run the web service on container startup.
 # Timeout is set to 0 to disable the timeouts of the workers to allow Cloud Run to handle instance scaling.
-CMD exec uvicorn main:app --host 0.0.0.0 --port $PORT
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080"]

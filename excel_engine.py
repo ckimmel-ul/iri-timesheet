@@ -1,11 +1,24 @@
+# ==============================================================================
+# File: excel_engine.py
+# Description: Excel generation and extraction engine for reports and data import.
+# Author: Roo Code / Elite Python Architect
+# Version: 2.0.0
+# Date: 2026-04-10
+# Notes: Uses pandas and xlsxwriter for complex Excel formatting.
+# ==============================================================================
+
 import pandas as pd
 import xlsxwriter
 import io
 from datetime import datetime, date
 import calendar
 import os
+from typing import List, Dict, Any, Optional
 
-def generate_internal_summary(entries, month: int, year: int):
+def generate_internal_summary(entries: List[Dict[str, Any]], month: int, year: int) -> bytes:
+    """
+    Generate the internal summary Excel report with monthly effort distribution.
+    """
     output = io.BytesIO()
     month_short = calendar.month_name[month][:3]
     year_short = str(year)[2:]
@@ -52,18 +65,19 @@ def generate_internal_summary(entries, month: int, year: int):
     ]
     
     entries_by_group = {g['name']: [] for g in groups}
-    for (acct, proj), group in df.groupby(['account_code', 'project_name']):
-        found = False
-        for g in groups[:-1]:
-            if proj in g['projects'] or acct in g['projects']:
-                entries_by_group[g['name']].append(((acct, proj), group))
-                found = True
-                break
-        if not found:
-            entries_by_group["Funded Grants/Projects"].append(((acct, proj), group))
+    if not df.empty:
+        for (acct, proj), group in df.groupby(['account_code', 'project_name']):
+            found = False
+            for g in groups[:-1]:
+                if proj in g['projects'] or acct in g['projects']:
+                    entries_by_group[g['name']].append(((acct, proj), group))
+                    found = True
+                    break
+            if not found:
+                entries_by_group["Funded Grants/Projects"].append(((acct, proj), group))
 
     row = 1
-    grand_total_days = [0] * 31
+    grand_total_days = [0.0] * 31
     
     for g in groups:
         # Group Header
@@ -71,19 +85,19 @@ def generate_internal_summary(entries, month: int, year: int):
         worksheet.merge_range(row, 0, row, 38, g['name'], header_fmt)
         row += 1
         
-        group_total_days = [0] * 31
-        group_total_hours = 0
+        group_total_days = [0.0] * 31
+        group_total_hours = 0.0
         
         for (acct, proj), task_group in entries_by_group[g['name']]:
             worksheet.write(row, 0, acct, cell_format)
             worksheet.write(row, 1, proj, project_cell_format)
             worksheet.write(row, 2, "", cell_format)
             
-            task_total = 0
+            task_total = 0.0
             for d in range(1, 32):
-                h = 0
+                h = 0.0
                 if d <= num_days:
-                    h = task_group[task_group['day'] == d]['hours'].sum()
+                    h = float(task_group[task_group['day'] == d]['hours'].sum())
                 worksheet.write(row, 3 + (d-1), h if h > 0 else "", cell_format)
                 task_total += h
                 group_total_days[d-1] += h
@@ -118,11 +132,22 @@ def generate_internal_summary(entries, month: int, year: int):
     output.seek(0)
     return output.getvalue()
 
-def generate_customer_billing(entries, month: int, year: int, user_display_name: str):
+def generate_customer_billing(entries: List[Dict[str, Any]], month: int, year: int, user_display_name: str) -> bytes:
+    """
+    Generate the weekly customer billing sheets based on a specific template structure.
+    """
     output = io.BytesIO()
     workbook = xlsxwriter.Workbook(output, {'in_memory': True})
     
-    PROJECT_LIST = ['ACT 421 Submission Form ', 'Care Connect', 'Data Analysis', 'Decision Support System Module', 'DOJ PASRR Tracking', 'EED', 'EHR Support', 'GCP Support', 'General DBA Maintenance', 'Health Standard Systems Support (HSS)', 'LAHIDD', 'LDH Admin', 'LDH Fiscal Support', 'LDH Fiscal Support - COBOL', 'LDH Training', 'LDH Water Grade Portal', 'Medicaid Eligibility Systems Support', 'Medicaid Quality Dashboard', 'OPTS', 'OPH Data Modernization Initiative', 'Pharmacy Rebate Maintenance', 'Pinecrest System Support', 'PIP', 'PSH Application', 'SAS', 'STARLIMS Support']
+    PROJECT_LIST = [
+        'ACT 421 Submission Form ', 'Care Connect', 'Data Analysis', 'Decision Support System Module', 
+        'DOJ PASRR Tracking', 'EED', 'EHR Support', 'GCP Support', 'General DBA Maintenance', 
+        'Health Standard Systems Support (HSS)', 'LAHIDD', 'LDH Admin', 'LDH Fiscal Support', 
+        'LDH Fiscal Support - COBOL', 'LDH Training', 'LDH Water Grade Portal', 
+        'Medicaid Eligibility Systems Support', 'Medicaid Quality Dashboard', 'OPTS', 
+        'OPH Data Modernization Initiative', 'Pharmacy Rebate Maintenance', 'Pinecrest System Support', 
+        'PIP', 'PSH Application', 'SAS', 'STARLIMS Support'
+    ]
 
     df = pd.DataFrame(entries)
     if df.empty:
@@ -132,13 +157,13 @@ def generate_customer_billing(entries, month: int, year: int, user_display_name:
     
     df['date'] = pd.to_datetime(df['date'])
     
-    def get_start_of_week(dt):
+    def get_start_of_week(dt: datetime) -> datetime:
         offset = (dt.weekday() + 2) % 7
         return dt - pd.Timedelta(days=offset)
 
     df['week_start'] = df['date'].apply(get_start_of_week)
     
-    # Formats from image
+    # Formats
     main_header_fmt = workbook.add_format({'bold': True, 'bg_color': '#375623', 'font_color': 'white', 'border': 1, 'font_size': 9, 'align': 'center', 'valign': 'vcenter'})
     day_header_fmt = workbook.add_format({'bold': True, 'bg_color': '#A9D08E', 'border': 1, 'font_size': 8, 'align': 'center'})
     cell_fmt = workbook.add_format({'border': 1, 'font_size': 9})
@@ -153,8 +178,13 @@ def generate_customer_billing(entries, month: int, year: int, user_display_name:
         worksheet = workbook.add_worksheet(sheet_name)
         
         # Set column widths
-        worksheet.set_column('A:A', 25); worksheet.set_column('B:B', 10); worksheet.set_column('C:C', 20); worksheet.set_column('D:D', 40)
-        worksheet.set_column('E:L', 8); worksheet.set_column('M:M', 2); worksheet.set_column('N:N', 30)
+        worksheet.set_column('A:A', 25)
+        worksheet.set_column('B:B', 10)
+        worksheet.set_column('C:C', 20)
+        worksheet.set_column('D:D', 40)
+        worksheet.set_column('E:L', 8)
+        worksheet.set_column('M:M', 2)
+        worksheet.set_column('N:N', 30)
         worksheet.set_column('O:V', 8)
 
         # Left Section Headers (A-L)
@@ -188,7 +218,7 @@ def generate_customer_billing(entries, month: int, year: int, user_display_name:
             
             for i in range(7):
                 day_date = week_start + pd.Timedelta(days=i)
-                h = task_group[task_group['date'] == day_date]['hours'].sum()
+                h = float(task_group[task_group['date'] == day_date]['hours'].sum())
                 worksheet.write(row, 4 + i, h if h > 0 else 0.00, hour_cell_fmt)
             
             # Row total formula (E-K)
@@ -206,8 +236,6 @@ def generate_customer_billing(entries, month: int, year: int, user_display_name:
             r = 2 + i
             worksheet.write(r, 13, proj, cell_fmt)
             for j in range(7):
-                # Formula to sum hours from left section for this project and day
-                # Left data is in rows 3 to 26, Project in A, Hours in E-K (4-10)
                 col_h = chr(65 + 4 + j)
                 formula = f'=SUMIF($A$3:$A$26, $N{r+1}, ${col_h}$3:${col_h}$26)'
                 worksheet.write_formula(r, 14 + j, formula, hour_cell_fmt)
@@ -225,7 +253,10 @@ def generate_customer_billing(entries, month: int, year: int, user_display_name:
     output.seek(0)
     return output.getvalue()
 
-def generate_team_summary(entries, month: int, year: int):
+def generate_team_summary(entries: List[Dict[str, Any]], month: int, year: int) -> bytes:
+    """
+    Generate a summary of hours by project and team member for a given month.
+    """
     output = io.BytesIO()
     workbook = xlsxwriter.Workbook(output, {'in_memory': True})
     month_name = calendar.month_name[month]
@@ -270,7 +301,10 @@ def generate_team_summary(entries, month: int, year: int):
     output.seek(0)
     return output.getvalue()
 
-def generate_weekly_ldh_report(entries, start_date: date, end_date: date):
+def generate_weekly_ldh_report(entries: List[Dict[str, Any]], start_date: date, end_date: date) -> bytes:
+    """
+    Generate the weekly LDH specific narrative and summary reports.
+    """
     output = io.BytesIO()
     workbook = xlsxwriter.Workbook(output, {'in_memory': True})
     
@@ -313,7 +347,10 @@ def generate_weekly_ldh_report(entries, start_date: date, end_date: date):
     output.seek(0)
     return output.getvalue()
 
-def generate_monthly_ldh_report(entries, month: int, year: int):
+def generate_monthly_ldh_report(entries: List[Dict[str, Any]], month: int, year: int) -> bytes:
+    """
+    Generate the monthly LDH project status and resource allocation report.
+    """
     output = io.BytesIO()
     workbook = xlsxwriter.Workbook(output, {'in_memory': True})
     month_name = calendar.month_name[month]
@@ -341,7 +378,10 @@ def generate_monthly_ldh_report(entries, month: int, year: int):
     output.seek(0)
     return output.getvalue()
 
-def extract_entries_from_file(filepath):
+def extract_entries_from_file(filepath: str) -> List[Dict[str, Any]]:
+    """
+    Extract time entries from an Excel file based on the standard weekly activity report format.
+    """
     xl = pd.ExcelFile(filepath)
     filename = os.path.basename(filepath)
     
@@ -355,10 +395,11 @@ def extract_entries_from_file(filepath):
     
     all_entries = []
     for sheet in xl.sheet_names:
-        if sheet == 'Dropdown Menus': continue
+        if sheet == 'Dropdown Menus':
+            continue
         try:
             df = pd.read_excel(xl, sheet_name=sheet, header=None)
-        except:
+        except Exception:
             continue
             
         dates = [None] * 7
@@ -366,18 +407,25 @@ def extract_entries_from_file(filepath):
             for c in range(14, 21):
                 if c < df.shape[1] and r < df.shape[0]:
                     val = df.iloc[r, c]
-                    if isinstance(val, (datetime, pd.Timestamp)): dates[c-14] = val.to_pydatetime()
+                    if isinstance(val, (datetime, pd.Timestamp)):
+                        dates[c-14] = val.to_pydatetime()
                     elif isinstance(val, str) and '/' in val:
-                        try: dates[c-14] = datetime.strptime(val, '%m/%d/%Y')
-                        except: pass
-            if any(dates): break
+                        try:
+                            dates[c-14] = datetime.strptime(val, '%m/%d/%Y')
+                        except Exception:
+                            pass
+            if any(dates):
+                break
         
-        if not any(dates): continue
+        if not any(dates):
+            continue
 
         for _, row in df.iterrows():
-            if row.shape[0] < 4: continue
+            if row.shape[0] < 4:
+                continue
             project = row.iloc[0]
-            if pd.isna(project) or "Select from" in str(project) or "Project" == str(project): continue
+            if pd.isna(project) or "Select from" in str(project) or "Project" == str(project):
+                continue
             
             category = row.iloc[2]
             ticket = row.iloc[1]

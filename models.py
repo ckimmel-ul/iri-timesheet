@@ -1,8 +1,17 @@
+# ==============================================================================
+# File: models.py
+# Description: Pydantic data models and constants for the Time Entry System.
+# Author: Roo Code / Elite Python Architect
+# Version: 2.0.0
+# Date: 2026-04-10
+# Notes: Defines schemas for Firestore documents and API requests/responses.
+# ==============================================================================
+
 from pydantic import BaseModel, Field
 from datetime import date, datetime
-from typing import Optional, List
+from typing import Optional, List, Dict
 
-PROJECT_ACCOUNT_MAP = {
+PROJECT_ACCOUNT_MAP: Dict[str, str] = {
     "GCP Support": "2303x",
     "ACT 421 Submission Form ": "2303x",
     "Care Connect": "2303x",
@@ -36,11 +45,17 @@ PROJECT_ACCOUNT_MAP = {
 }
 
 class Company(BaseModel):
+    """
+    Represents a client company or organization.
+    """
     id: Optional[str] = None
     name: str
     description: Optional[str] = None
 
 class Project(BaseModel):
+    """
+    Represents a project or task order associated with a company.
+    """
     id: Optional[str] = None
     company_id: str
     name: str
@@ -50,11 +65,17 @@ class Project(BaseModel):
     is_active: bool = True
 
 class UserAssignment(BaseModel):
+    """
+    Represents the mapping of a user to a specific project.
+    """
     user_id: str
     project_id: str
     role: str = "member" # member, admin
 
 class TimeEntry(BaseModel):
+    """
+    Represents a single billable or administrative time entry.
+    """
     id: Optional[str] = None
     user_id: str
     user_display_name: str
@@ -78,6 +99,9 @@ class TimeEntry(BaseModel):
     updated_at: datetime = Field(default_factory=datetime.now)
 
 class TimesheetStatus(BaseModel):
+    """
+    Represents the lifecycle status of a user's monthly timesheet.
+    """
     user_id: str
     period_start: date # First day of month
     is_finished: bool = False # Set by staff
@@ -87,4 +111,7 @@ class TimesheetStatus(BaseModel):
     updated_at: datetime = Field(default_factory=datetime.now)
 
 class TimeEntryResponse(TimeEntry):
+    """
+    Response model for time entry data.
+    """
     pass
