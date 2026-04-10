@@ -161,6 +161,28 @@ class MockCollection:
         """
         return [MockDoc(d, d.get('id', "")) for d in self.storage]
 
+class MockBatch:
+    """
+    Mock Firestore Batch object for local testing.
+    """
+    def __init__(self, db: 'Database'):
+        self.db = db
+        self.ops = []
+
+    def set(self, ref: Any, data: Dict[str, Any]) -> None:
+        self.ops.append(('set', ref, data))
+
+    def delete(self, ref: Any) -> None:
+        self.ops.append(('delete', ref))
+
+    def commit(self) -> None:
+        for op in self.ops:
+            if op[0] == 'set':
+                op[1].set(op[2])
+            elif op[0] == 'delete':
+                op[1].delete()
+        self.ops = []
+
 class Database:
     """
     Database abstraction layer for Firestore or Local storage.
@@ -172,16 +194,24 @@ class Database:
         if LOCAL_TESTING:
             self.db = None
             self.collections = {
-                "time_entries": MockCollection("entries", self),
+                "time_entries": MockCollection("time_entries", self),
                 "companies": MockCollection("companies", self),
                 "projects": MockCollection("projects", self),
-                "user_assignments": MockCollection("assignments", self),
-                "timesheet_status": MockCollection("status", self)
+                "user_assignments": MockCollection("user_assignments", self),
+                "timesheet_status": MockCollection("timesheet_status", self)
             }
             self._load_from_disk()
         else:
             self.db = firestore.Client()
             self.collections = {}
+
+    def batch(self) -> Any:
+        """
+        Return a write batch.
+        """
+        if LOCAL_TESTING:
+            return MockBatch(self)
+        return self.db.batch()
 
     def _load_from_disk(self) -> None:
         """

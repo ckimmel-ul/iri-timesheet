@@ -77,7 +77,10 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
                         <button onclick="changeWeek(-7)" class="p-2 hover:bg-slate-100 rounded-lg transition text-ul-vermilion">
                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
                         </button>
-                        <div class="px-6 py-2 bg-slate-50 border border-slate-100 rounded-lg text-sm font-bold text-ul-blue min-w-[240px] text-center" id="week-label">Loading Week...</div>
+                        <div class="flex flex-col items-center">
+                            <div class="px-6 py-2 bg-slate-50 border border-slate-100 rounded-lg text-sm font-bold text-ul-blue min-w-[240px] text-center" id="week-label">Loading Week...</div>
+                            <div id="save-indicator" class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">Cloud Synchronized</div>
+                        </div>
                         <button onclick="changeWeek(7)" class="p-2 hover:bg-slate-100 rounded-lg transition text-ul-vermilion">
                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
                         </button>
@@ -88,7 +91,6 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                             Add Row
                         </button>
-                        <button onclick="saveAll()" id="save-btn" class="bg-ul-vermilion text-white px-8 py-2 rounded-lg font-bold shadow-md uppercase tracking-wide text-sm hover:opacity-90">Save Changes</button>
                     </div>
                 </div>
 
@@ -113,6 +115,20 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
                                 </tr>
                             </thead>
                             <tbody class="bg-white divide-y divide-slate-100" id="grid-body"></tbody>
+                            <tfoot class="bg-slate-50 border-t-2 border-slate-200">
+                                <tr id="grid-footer">
+                                    <td colspan="4" class="px-4 py-3 text-right text-[11px] font-bold text-ul-blue uppercase tracking-widest sticky-col bg-slate-50">Day Totals</td>
+                                    <td class="px-2 py-3 text-center font-black text-ul-blue text-xs day-tot" id="tot-0">0</td>
+                                    <td class="px-2 py-3 text-center font-black text-ul-blue text-xs day-tot" id="tot-1">0</td>
+                                    <td class="px-2 py-3 text-center font-black text-ul-blue text-xs day-tot" id="tot-2">0</td>
+                                    <td class="px-2 py-3 text-center font-black text-ul-blue text-xs day-tot" id="tot-3">0</td>
+                                    <td class="px-2 py-3 text-center font-black text-ul-blue text-xs day-tot" id="tot-4">0</td>
+                                    <td class="px-2 py-3 text-center font-black text-ul-blue text-xs day-tot" id="tot-5">0</td>
+                                    <td class="px-2 py-3 text-center font-black text-ul-blue text-xs day-tot" id="tot-6">0</td>
+                                    <td class="px-4 py-3 text-center font-black text-ul-vermilion text-sm" id="week-tot">0</td>
+                                    <td></td>
+                                </tr>
+                            </tfoot>
                         </table>
                     </div>
                 </div>
@@ -121,7 +137,17 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
             <!-- Monthly User View -->
             <div id="user-monthly-container" class="hidden">
                 <div class="bg-white rounded-xl shadow-lg border p-6 mb-8">
-                    <h2 class="text-xl font-bold text-ul-blue mb-6 border-b pb-2 uppercase" id="monthly-label">Monthly Overview</h2>
+                    <div class="flex justify-between items-center mb-6 border-b pb-2">
+                        <h2 class="text-xl font-bold text-ul-blue uppercase" id="monthly-label">Monthly Overview</h2>
+                        <div class="flex items-center gap-3">
+                            <button onclick="changeSummaryMonth(-1)" class="p-1 hover:bg-slate-100 rounded text-ul-vermilion">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                            </button>
+                            <button onclick="changeSummaryMonth(1)" class="p-1 hover:bg-slate-100 rounded text-ul-vermilion">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                            </button>
+                        </div>
+                    </div>
                     <div id="user-monthly-grid" class="space-y-4"></div>
                 </div>
             </div>
@@ -237,6 +263,7 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
         const CURRENT_USER = "ckimmel";
         let companies = [], projects = [], users = [], assignments = [], userAssignedProjects = [];
         let currentWeekStart = null, currentStatus = { is_finished: false, is_locked: false };
+        let summaryMonth = new Date().getMonth() + 1, summaryYear = new Date().getFullYear();
 
         const sorter = (a, b) => (a.name || a.user_id || "").toLowerCase().localeCompare((b.name || b.user_id || "").toLowerCase());
 
@@ -367,8 +394,12 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
         }
 
         async function saveAll() {
-            const btn = document.getElementById('save-btn'); if (!btn) return;
-            btn.classList.add('loading'); btn.innerText = "Syncing...";
+            const indicator = document.getElementById('save-indicator');
+            if (indicator) {
+                indicator.innerText = "Syncing with Cloud...";
+                indicator.className = "text-[9px] font-bold text-ul-vermilion uppercase tracking-widest mt-1 animate-pulse";
+            }
+            
             const entries = [];
             document.querySelectorAll('#grid-body tr').forEach(row => {
                 const cId = row.querySelector('.comp-sel').value;
@@ -391,11 +422,41 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
                 });
             });
             try {
-                for (let e of entries) await fetch('/entries', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(e)});
-                alert("Cloud Sync Successful.");
-            } catch (err) { alert("Sync Error!"); }
-            btn.classList.remove('loading'); btn.innerText = "Save Changes";
-            loadEntries();
+                const url = `/sync-week?user_id=${CURRENT_USER}&start_date=${currentWeekStart.toISOString().split('T')[0]}`;
+                const res = await fetch(url, { 
+                    method:'POST', 
+                    headers:{'Content-Type':'application/json'}, 
+                    body:JSON.stringify(entries)
+                });
+                
+                if (!res.ok) {
+                    const errData = await res.json();
+                    throw new Error(errData.detail || "Sync Failed");
+                }
+
+                if (indicator) {
+                    indicator.innerText = "Cloud Synchronized";
+                    indicator.className = "text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1";
+                }
+            } catch (err) { 
+                console.error("Sync Error:", err);
+                if (indicator) {
+                    indicator.innerText = "Sync Error: " + err.message;
+                    indicator.className = "text-[9px] font-bold text-red-600 uppercase tracking-widest mt-1";
+                }
+            }
+        }
+
+        let saveTimeout;
+        function autoSave() {
+            if (currentStatus.is_locked || currentStatus.is_finished) return;
+            const indicator = document.getElementById('save-indicator');
+            if (indicator) {
+                indicator.innerText = "Changes Pending...";
+                indicator.className = "text-[9px] font-bold text-amber-500 uppercase tracking-widest mt-1";
+            }
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(saveAll, 2000);
         }
 
         async function toggleFinish() {
@@ -432,28 +493,83 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
             const target = document.getElementById(targetId);
             if (!target) return;
             
+            const daysInMonth = new Date(year, month, 0).getDate();
             const filtered = allEntries.filter(e => {
                 const d = new Date(e.date + 'T00:00:00');
                 return (d.getMonth() + 1) == month && d.getFullYear() == year;
             });
 
-            const summary = {};
-            filtered.forEach(e => {
-                const key = `${e.company_name} | ${e.project_name}`;
-                summary[key] = (summary[key] || 0) + e.hours;
-            });
-
-            if (Object.keys(summary).length === 0) {
+            if (filtered.length === 0) {
                 target.innerHTML = '<div class="text-center py-10 text-slate-300 italic">No data logged for this period.</div>';
                 return;
             }
 
-            target.innerHTML = Object.entries(summary).sort().map(([proj, hours]) => `
-                <div class="flex justify-between items-center p-3 bg-white border rounded-lg shadow-sm">
-                    <div class="text-xs font-bold text-ul-blue uppercase">${proj}</div>
-                    <div class="text-sm font-black text-ul-vermilion">${hours} hrs</div>
+            const groups = {};
+            filtered.forEach(e => {
+                const key = `${e.company_name}|${e.project_name}|${e.description}`;
+                if (!groups[key]) groups[key] = { ...e, days: new Array(daysInMonth).fill(0) };
+                const d = new Date(e.date + 'T00:00:00');
+                groups[key].days[d.getDate() - 1] = e.hours;
+            });
+
+            const dayTotals = new Array(daysInMonth).fill(0);
+            let grandTotal = 0;
+            const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+            let html = `
+                <div class="overflow-x-auto border rounded-lg shadow-inner bg-slate-50">
+                    <table class="min-w-full divide-y divide-slate-200 text-[8px] uppercase tracking-tighter">
+                        <thead class="bg-slate-100 sticky top-0 z-20">
+                            <tr>
+                                <th class="px-3 py-3 text-left font-bold text-ul-blue sticky-col bg-slate-100 z-30 min-w-[180px] shadow-md">Entity / Project / Description</th>
+                                ${Array.from({length: daysInMonth}, (_, i) => {
+                                    const d = new Date(year, month - 1, i + 1);
+                                    const nm = dayNames[d.getDay()];
+                                    return `<th class="px-0.5 py-2 text-center font-bold border-l border-slate-200/50">
+                                        <span class="text-slate-400">${i+1}</span><br>
+                                        <span class="text-[6px] opacity-40">${nm}</span>
+                                    </th>`;
+                                }).join('')}
+                                <th class="px-2 py-3 text-center font-bold text-ul-vermilion bg-slate-100 sticky right-0 z-30 shadow-l">TOT</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 bg-white">
+            `;
+
+            Object.values(groups).forEach(g => {
+                let rowTotal = 0;
+                html += `
+                    <tr class="hover:bg-slate-50 transition-colors">
+                        <td class="px-3 py-2 sticky-col bg-white z-10 border-r border-slate-100 shadow-sm">
+                            <div class="font-bold text-ul-blue truncate max-w-[160px] leading-tight">${g.company_name}</div>
+                            <div class="opacity-60 truncate max-w-[160px] leading-tight text-[7px]">${g.project_name}</div>
+                            <div class="text-[6px] italic normal-case truncate max-w-[160px] text-slate-400">${g.description || ''}</div>
+                        </td>
+                `;
+                g.days.forEach((h, i) => {
+                    rowTotal += h;
+                    dayTotals[i] += h;
+                    html += `<td class="px-0 py-2 text-center border-l border-slate-50 ${h > 0 ? 'font-black text-ul-blue bg-blue-50/30' : 'text-slate-100'}">${h || '·'}</td>`;
+                });
+                grandTotal += rowTotal;
+                html += `<td class="px-1 py-2 text-center font-black text-ul-vermilion bg-slate-50 sticky right-0 z-10 shadow-l border-l border-slate-200">${rowTotal.toFixed(2).replace(/\.00$/, '')}</td></tr>`;
+            });
+
+            html += `
+                        </tbody>
+                        <tfoot class="bg-slate-100 font-black border-t-2 border-slate-200 sticky bottom-0 z-20">
+                            <tr>
+                                <td class="px-3 py-3 text-right text-ul-blue sticky-col bg-slate-100 z-10 uppercase tracking-widest text-[9px] shadow-md">Daily Sum</td>
+                                ${dayTotals.map(t => `<td class="px-0 py-3 text-center border-l border-slate-200/50 ${t > 0 ? 'text-ul-blue bg-blue-50/50' : 'text-slate-300'}">${t || '·'}</td>`).join('')}
+                                <td class="px-1 py-3 text-center text-ul-vermilion text-[10px] bg-slate-100 sticky right-0 z-30 shadow-l border-l border-slate-200">${grandTotal.toFixed(2).replace(/\.00$/, '')}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
                 </div>
-            `).join('') + `<div class="pt-4 border-t text-right font-black text-ul-blue">TOTAL: ${Object.values(summary).reduce((a,b)=>a+b,0)} hrs</div>`;
+                <div class="mt-4 text-[10px] text-slate-400 italic text-right">* All hours shown for ${new Date(year, month-1).toLocaleString('default', { month: 'long' })} ${year}</div>
+            `;
+
+            target.innerHTML = html;
         }
 
         async function lockTimesheet() {
@@ -466,9 +582,9 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
             const tbody = document.getElementById('grid-body');
             if (!tbody) return;
             tbody.innerHTML = '<tr><td colspan="13" class="text-center py-16 text-slate-400 text-sm font-bold uppercase tracking-widest italic">Synchronizing Data Integrity...</td></tr>';
-            const month = currentWeekStart.getMonth() + 1, year = currentWeekStart.getFullYear();
+            const weekMonth = currentWeekStart.getMonth() + 1, weekYear = currentWeekStart.getFullYear();
             try {
-                const [sRes, eRes] = await Promise.all([fetch(`/entries/status?user_id=${CURRENT_USER}&month=${month}&year=${year}`), fetch(`/entries?user_id=${CURRENT_USER}`)]);
+                const [sRes, eRes] = await Promise.all([fetch(`/entries/status?user_id=${CURRENT_USER}&month=${weekMonth}&year=${weekYear}`), fetch(`/entries?user_id=${CURRENT_USER}`)]);
                 currentStatus = await sRes.json();
                 const allEntries = await eRes.json();
                 
@@ -478,7 +594,6 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
                 tbody.innerHTML = '';
                 const isLocked = currentStatus.is_locked || currentStatus.is_finished;
                 const lockNotice = document.getElementById('lock-notice'); if(lockNotice) lockNotice.classList.toggle('hidden', !currentStatus.is_locked);
-                const saveBtn = document.getElementById('save-btn'); if(saveBtn) { saveBtn.disabled = isLocked; saveBtn.classList.toggle('opacity-50', isLocked); }
                 const addBtn = document.getElementById('add-row-btn'); if(addBtn) { addBtn.disabled = isLocked; addBtn.classList.toggle('opacity-50', isLocked); }
                 
                 const fBtn = document.getElementById('finish-btn');
@@ -498,13 +613,21 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
                     if (idx >= 0 && idx < 7) groups[key].days[idx] = e.hours;
                 });
                 Object.values(groups).forEach(g => addRow(g));
+                calcTotal(); // Update footer totals after loading
 
-                // Refresh User Monthly View
-                const monthName = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][month-1];
-                document.getElementById('monthly-label').innerText = `${monthName} ${year} Summary`;
-                renderMonthlyView(allEntries, 'user-monthly-grid', month, year);
+                // Refresh User Monthly View using summary state
+                const monthName = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][summaryMonth-1];
+                document.getElementById('monthly-label').innerText = `${monthName} ${summaryYear} Summary`;
+                renderMonthlyView(allEntries, 'user-monthly-grid', summaryMonth, summaryYear);
 
             } catch (err) { console.error("Load Entries Failed:", err); }
+        }
+
+        function changeSummaryMonth(offset) {
+            summaryMonth += offset;
+            if (summaryMonth > 12) { summaryMonth = 1; summaryYear++; }
+            if (summaryMonth < 1) { summaryMonth = 12; summaryYear--; }
+            loadEntries();
         }
 
         function addRow(data = {}) {
@@ -522,15 +645,15 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
             
             const hours = data.days || [0,0,0,0,0,0,0];
             row.innerHTML = `
-                <td class="px-2 py-4 sticky-col bg-white shadow-sm"><select class="p-2 border border-slate-200 rounded-lg text-[10px] w-32 comp-sel font-bold text-ul-blue uppercase outline-none" onchange="updateRowProjOpts(this)">${compOpts}</select></td>
-                <td class="px-2 py-4"><select class="p-2 border border-slate-200 rounded-lg text-[10px] w-56 proj-sel font-bold text-ul-blue uppercase outline-none">${projOpts}</select></td>
-                <td class="px-2 py-4"><select class="p-2 border border-slate-200 rounded-lg text-[10px] w-32 cat-sel outline-none">
+                <td class="px-2 py-4 sticky-col bg-white shadow-sm"><select class="p-2 border border-slate-200 rounded-lg text-[10px] w-32 comp-sel font-bold text-ul-blue uppercase outline-none" onchange="updateRowProjOpts(this); calcTotal()">${compOpts}</select></td>
+                <td class="px-2 py-4"><select class="p-2 border border-slate-200 rounded-lg text-[10px] w-56 proj-sel font-bold text-ul-blue uppercase outline-none" onchange="calcTotal()">${projOpts}</select></td>
+                <td class="px-2 py-4"><select class="p-2 border border-slate-200 rounded-lg text-[10px] w-32 cat-sel outline-none" onchange="calcTotal()">
                     <option>Development</option><option>Admin</option><option>Research</option><option>Maintenance</option><option>Documentation</option>
                 </select></td>
-                <td class="px-2 py-4"><input type="text" value="${data.description||''}" placeholder="..." class="p-2 border border-slate-200 rounded-lg text-[11px] w-64 desc-inp outline-none text-slate-600 font-semibold shadow-inner"></td>
-                ${hours.map((h, i) => `<td class="px-1 py-4 text-center"><input type="number" step="0.25" value="${h||''}" class="grid-input hr-inp text-xs font-black text-ul-blue" data-day="${i}" onchange="calcTotal(this)"></td>`).join('')}
+                <td class="px-2 py-4"><input type="text" value="${data.description||''}" placeholder="..." class="p-2 border border-slate-200 rounded-lg text-[11px] w-64 desc-inp outline-none text-slate-600 font-semibold shadow-inner" onchange="calcTotal()"></td>
+                ${hours.map((h, i) => `<td class="px-1 py-4 text-center"><input type="number" step="0.25" value="${h||''}" class="grid-input hr-inp text-xs font-black text-ul-blue" data-day="${i}" onchange="calcTotal()"></td>`).join('')}
                 <td class="text-center font-black text-ul-vermilion text-sm row-tot">${hours.reduce((a,b)=>a+b,0)}</td>
-                <td class="px-4 text-right"><button onclick="this.closest('tr').remove()" class="text-slate-200 hover:text-ul-vermilion font-bold transition text-xl">&times;</button></td>
+                <td class="px-4 text-right"><button onclick="this.closest('tr').remove(); calcTotal()" class="text-slate-200 hover:text-ul-vermilion font-bold transition text-xl">&times;</button></td>
             `;
             tbody.appendChild(row);
         }
@@ -545,6 +668,7 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
             document.getElementById('user-monthly-container').classList.toggle('hidden', v !== 'monthly');
             document.getElementById('user-view-weekly').className = v === 'weekly' ? 'px-4 py-2 text-sm font-bold border-b-2 border-ul-vermilion text-ul-vermilion' : 'px-4 py-2 text-sm font-bold text-slate-400';
             document.getElementById('user-view-monthly').className = v === 'monthly' ? 'px-4 py-2 text-sm font-bold border-b-2 border-ul-vermilion text-ul-vermilion' : 'px-4 py-2 text-sm font-bold text-slate-400';
+            if (v === 'monthly') loadEntries();
         }
 
         function switchAdminView(v) {
@@ -616,10 +740,31 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
             if (tab === 'admin') { refreshStatuses(); renderAdminLists(); renderAssignments(); }
             if (tab === 'user') { filterUserProjects(); renderGrid(); }
         }
-        function calcTotal(inp) {
-            const row = inp.closest('tr'); let t = 0;
-            row.querySelectorAll('.hr-inp').forEach(i => t += parseFloat(i.value || 0));
-            const totEl = row.querySelector('.row-tot'); if (totEl) totEl.innerText = t;
+        function calcTotal() {
+            let weekTotal = 0;
+            const dayTotals = new Array(7).fill(0);
+            
+            document.querySelectorAll('#grid-body tr').forEach(row => {
+                let rowTotal = 0;
+                row.querySelectorAll('.hr-inp').forEach((inp, i) => {
+                    const val = parseFloat(inp.value || 0);
+                    rowTotal += val;
+                    dayTotals[i] += val;
+                });
+                const rowTotEl = row.querySelector('.row-tot');
+                if (rowTotEl) rowTotEl.innerText = rowTotal > 0 ? rowTotal.toFixed(2).replace(/\.00$/, '') : '0';
+            });
+
+            dayTotals.forEach((tot, i) => {
+                const el = document.getElementById(`tot-${i}`);
+                if (el) el.innerText = tot > 0 ? tot.toFixed(2).replace(/\.00$/, '') : '0';
+                weekTotal += tot;
+            });
+
+            const weekTotEl = document.getElementById('week-tot');
+            if (weekTotEl) weekTotEl.innerText = weekTotal > 0 ? weekTotal.toFixed(2).replace(/\.00$/, '') : '0';
+            
+            autoSave();
         }
         function downloadReport(t) {
             const uId = document.getElementById('admin-user-id').value, m = document.getElementById('report-month').value, y = document.getElementById('report-year').value;
