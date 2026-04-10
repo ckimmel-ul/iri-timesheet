@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IRI Time Entry Portal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'ul-vermilion': '#d3374a',
+                        'ul-blue': '#002f5d',
+                        'iri-blue': '#002f5d',
+                    },
+                    fontFamily: {
+                        'montserrat': ['Montserrat', 'sans-serif'],
+                        'open-sans': ['Open Sans', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Open Sans', sans-serif; }
+        h1, h2, h3 { font-family: 'Montserrat', sans-serif; }
+        .grid-input { width: 50px; text-align: center; border: 1px solid #e2e8f0; padding: 4px; border-radius: 4px; }
+        .sticky-col { position: sticky; left: 0; background-color: white; z-index: 10; }
+        .tab-active { border-bottom: 3px solid #d3374a !important; color: #d3374a !important; font-weight: bold; }
+        .nav-link { color: white; opacity: 0.8; cursor: pointer; }
+        .nav-link:hover { opacity: 1; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+
+    <nav class="bg-iri-blue p-4 text-white shadow-lg sticky top-0 z-50 border-b-4 border-ul-vermilion">
+        <div class="container mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-10">
+                <h1 class="text-xl font-bold tracking-tight uppercase">Informatics Research Institute</h1>
+                <div class="flex gap-6">
+                    <div onclick="switchTab('user')" id="tab-user" class="tab-btn px-2 py-1 text-sm nav-link tab-active">Timesheet</div>
+                    <div onclick="switchTab('admin')" id="tab-admin" class="tab-btn px-2 py-1 text-sm nav-link">Admin</div>
+                </div>
+            </div>
+            <div id="user-info" class="text-sm flex items-center gap-3">
+                <span id="display-user" class="font-bold text-white uppercase tracking-wider">Chris Kimmel</span>
+                <div class="h-9 w-9 bg-ul-vermilion rounded-full flex items-center justify-center font-bold text-white shadow-inner">CK</div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mx-auto px-4 py-8">
+        
+        <!-- USER SECTION -->
+        <div id="section-user">
+            <!-- Summary View Toggle -->
+            <div class="mb-6 flex gap-2 border-b">
+                <button onclick="switchUserView('weekly')" id="user-view-weekly" class="px-4 py-2 text-sm font-bold border-b-2 border-ul-vermilion text-ul-vermilion">Weekly Grid</button>
+                <button onclick="switchUserView('monthly')" id="user-view-monthly" class="px-4 py-2 text-sm font-bold text-slate-400">Monthly Summary</button>
+            </div>
+
+            <div id="user-weekly-container">
+                <div class="flex flex-wrap justify-between items-center mb-6 bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                    <div class="flex items-center gap-3">
+                        <button onclick="changeWeek(-7)" class="p-2 hover:bg-slate-100 rounded-lg transition text-ul-vermilion">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                        </button>
+                        <div class="px-6 py-2 bg-slate-50 border border-slate-100 rounded-lg text-sm font-bold text-ul-blue min-w-[240px] text-center" id="week-label">Loading Week...</div>
+                        <button onclick="changeWeek(7)" class="p-2 hover:bg-slate-100 rounded-lg transition text-ul-vermilion">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                        </button>
+                    </div>
+                    <div class="flex gap-3">
+                        <button id="finish-btn" onclick="toggleFinish()" class="hidden border-2 border-ul-vermilion text-ul-vermilion px-5 py-2 rounded-lg font-bold text-sm uppercase transition">Finish Month</button>
+                        <button onclick="addRow()" id="add-row-btn" class="bg-white border-2 border-ul-vermilion text-ul-vermilion px-5 py-2 rounded-lg font-bold text-sm flex items-center gap-2 hover:bg-slate-50">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                            Add Row
+                        </button>
+                        <button onclick="saveAll()" id="save-btn" class="bg-ul-vermilion text-white px-8 py-2 rounded-lg font-bold shadow-md uppercase tracking-wide text-sm hover:opacity-90">Save Changes</button>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden mb-8">
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-slate-200" id="time-grid">
+                            <thead class="bg-slate-100">
+                                <tr>
+                                    <th class="px-4 py-4 text-left text-[11px] font-bold text-ul-blue uppercase tracking-widest sticky-col">Portfolio Entity</th>
+                                    <th class="px-4 py-4 text-left text-[11px] font-bold text-ul-blue uppercase tracking-widest">Target Project</th>
+                                    <th class="px-4 py-4 text-left text-[11px] font-bold text-ul-blue uppercase tracking-widest">Category</th>
+                                    <th class="px-4 py-4 text-left text-[11px] font-bold text-ul-blue uppercase tracking-widest">Work Comments</th>
+                                    <th class="px-2 py-4 text-center text-[11px] font-bold text-slate-400 uppercase" id="day-0">Sat</th>
+                                    <th class="px-2 py-4 text-center text-[11px] font-bold text-slate-400 uppercase" id="day-1">Sun</th>
+                                    <th class="px-2 py-4 text-center text-[11px] font-bold text-slate-400 uppercase" id="day-2">Mon</th>
+                                    <th class="px-2 py-4 text-center text-[11px] font-bold text-slate-400 uppercase" id="day-3">Tue</th>
+                                    <th class="px-2 py-4 text-center text-[11px] font-bold text-slate-400 uppercase" id="day-4">Wed</th>
+                                    <th class="px-2 py-4 text-center text-[11px] font-bold text-slate-400 uppercase" id="day-5">Thu</th>
+                                    <th class="px-2 py-4 text-center text-[11px] font-bold text-slate-400 uppercase" id="day-6">Fri</th>
+                                    <th class="px-4 py-4 text-center text-[11px] font-bold text-ul-vermilion uppercase tracking-widest">Total</th>
+                                    <th class="px-2 py-4"></th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-slate-100" id="grid-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Monthly User View -->
+            <div id="user-monthly-container" class="hidden">
+                <div class="bg-white rounded-xl shadow-lg border p-6 mb-8">
+                    <h2 class="text-xl font-bold text-ul-blue mb-6 border-b pb-2 uppercase" id="monthly-label">Monthly Overview</h2>
+                    <div id="user-monthly-grid" class="space-y-4"></div>
+                </div>
+            </div>
+
+            <div id="lock-notice" class="hidden bg-rose-50 border-l-4 border-ul-vermilion p-4 rounded-r-lg flex items-center gap-3 text-rose-800 shadow-sm">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                <span class="font-bold text-sm uppercase font-heading">Locked Period: This timesheet is finalized and read-only.</span>
+            </div>
+        </div>
+
+        <!-- ADMIN SECTION -->
+        <div id="section-admin" class="hidden">
+            <div class="grid grid-cols-1 gap-8 text-sm">
+                <!-- Lists Management -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div class="bg-white p-6 rounded-xl shadow-lg border border-slate-200">
+                        <h2 class="text-xl font-bold mb-4 text-ul-blue border-b border-slate-100 pb-2 uppercase tracking-tight">Companies</h2>
+                        <div id="admin-companies-list" class="space-y-2 mb-6 max-h-64 overflow-y-auto pr-2"></div>
+                        <div class="pt-5 border-t border-slate-100">
+                            <h3 class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">Add/Edit Portfolio Entity</h3>
+                            <div class="flex gap-2">
+                                <input type="hidden" id="edit-comp-id">
+                                <input type="text" id="new-company-name" placeholder="Entity Name" class="flex-1 p-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-ul-vermilion/20 outline-none">
+                                <button onclick="addCompany()" id="comp-save-btn" class="btn-vermilion px-6 py-2 rounded-lg text-sm font-bold uppercase tracking-wide">Add</button>
+                                <button onclick="resetCompForm()" id="comp-reset-btn" class="hidden bg-slate-200 text-slate-600 px-6 py-2 rounded-lg text-sm font-bold">Cancel</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-6 rounded-xl shadow-lg border border-slate-200">
+                        <div class="flex justify-between items-center mb-4 border-b border-slate-100 pb-2">
+                            <h2 class="text-xl font-bold text-ul-blue uppercase tracking-tight">Projects</h2>
+                            <select id="admin-proj-filter" class="text-[10px] font-bold p-1.5 border border-slate-200 rounded-lg bg-slate-50 uppercase tracking-widest text-ul-vermilion" onchange="renderAdminLists()">
+                                <option value="all">All Entities</option>
+                            </select>
+                        </div>
+                        <div id="admin-projects-list" class="space-y-2 mb-6 max-h-64 overflow-y-auto pr-2 text-sm"></div>
+                        <div class="pt-5 border-t border-slate-100 grid grid-cols-2 gap-3">
+                            <input type="hidden" id="edit-proj-id">
+                            <select id="proj-company-select" class="p-2.5 border border-slate-300 rounded-lg text-sm bg-white outline-none"></select>
+                            <input type="text" id="new-proj-name" placeholder="Project Name" class="p-2.5 border border-slate-300 rounded-lg text-sm outline-none">
+                            <input type="text" id="new-proj-acct" placeholder="Account Code" class="p-2.5 border border-slate-300 rounded-lg text-sm outline-none">
+                            <input type="text" id="new-proj-to" placeholder="Task Order #" class="p-2.5 border border-slate-300 rounded-lg text-sm outline-none">
+                            <input type="text" id="new-proj-po" placeholder="Program Office" class="p-2.5 border border-slate-300 rounded-lg text-sm outline-none">
+                            <div class="flex gap-2 col-span-2">
+                                <button onclick="addProject()" id="proj-save-btn" class="flex-1 bg-ul-vermilion text-white py-2 rounded-lg text-sm font-bold uppercase tracking-wide">Save Project</button>
+                                <button onclick="resetProjForm()" id="proj-reset-btn" class="hidden bg-slate-200 text-slate-600 px-6 py-2 rounded-lg text-sm font-bold">Cancel</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- User Assignments & Lifecycle -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 pb-10">
+                    <div class="bg-white p-6 rounded-xl shadow-lg border border-slate-200">
+                        <h2 class="text-xl font-bold mb-4 text-ul-blue border-b border-slate-100 pb-2 uppercase tracking-tight">Staff Linkage</h2>
+                        <div class="space-y-6 text-sm">
+                            <div class="p-5 bg-slate-50 rounded-xl border border-slate-100 grid grid-cols-2 gap-3 shadow-inner">
+                                <div class="col-span-2 text-[10px] font-bold text-ul-blue uppercase tracking-widest">New Linkage Configuration</div>
+                                <select id="assign-user-select" class="p-2.5 border border-slate-200 rounded-lg bg-white outline-none col-span-2"></select>
+                                <select id="assign-comp-select" class="p-2.5 border border-slate-200 rounded-lg bg-white outline-none" onchange="updateAssignProjOpts()"></select>
+                                <select id="assign-proj-select" class="p-2.5 border border-slate-200 rounded-lg bg-white outline-none"></select>
+                                <button onclick="assignUser()" class="bg-ul-vermilion text-white py-2.5 rounded-lg font-bold col-span-2 shadow-md uppercase tracking-widest hover:opacity-90 transition">Create Linkage</button>
+                            </div>
+                            <div>
+                                <div class="flex justify-between items-center mb-3">
+                                    <h3 class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Active Link Registry</h3>
+                                    <select id="assign-filter-user" class="text-[10px] font-bold p-1.5 border border-slate-200 rounded-md bg-white uppercase tracking-tighter" onchange="renderAssignments()">
+                                        <option value="all">All Staff</option>
+                                    </select>
+                                </div>
+                                <div id="assignments-list" class="space-y-1.5 max-h-80 overflow-y-auto pr-2"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-6 rounded-xl shadow-lg border border-slate-200">
+                        <h2 class="text-xl font-bold mb-4 text-ul-blue border-b border-slate-100 pb-2 uppercase tracking-tight">System Operations</h2>
+                        <div class="space-y-6 text-sm">
+                            <div class="flex gap-2 border-b pb-4">
+                                <button onclick="switchAdminView('status')" id="admin-view-status" class="px-4 py-1.5 font-bold border-b-2 border-ul-vermilion text-ul-vermilion">Staff Lifecycle</button>
+                                <button onclick="switchAdminView('monthly')" id="admin-view-monthly" class="px-4 py-1.5 font-bold text-slate-400">Monthly Aggregates</button>
+                            </div>
+
+                            <div id="admin-status-container">
+                                <div id="admin-status-list" class="space-y-2 mb-4 max-h-40 overflow-y-auto pr-1"></div>
+                                <div class="p-5 bg-rose-50 rounded-xl border border-rose-100 grid grid-cols-3 gap-3 shadow-inner">
+                                    <input type="text" id="admin-user-id" value="ckimmel" class="p-2 border rounded-lg font-bold text-ul-blue uppercase">
+                                    <select id="report-month" class="p-2 border rounded-lg bg-white" onchange="refreshStatuses()"></select>
+                                    <input type="number" id="report-year" value="2026" class="p-2 border rounded-lg" onchange="refreshStatuses()">
+                                    <button onclick="lockTimesheet()" class="col-span-3 border-2 border-ul-vermilion text-ul-vermilion py-2 rounded-lg font-bold uppercase hover:bg-ul-vermilion hover:text-white transition">Lock Staff Period</button>
+                                </div>
+                            </div>
+
+                            <div id="admin-monthly-container" class="hidden">
+                                <div id="admin-monthly-summary" class="space-y-4 max-h-80 overflow-y-auto"></div>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2 pt-4">
+                                <button onclick="downloadReport('internal')" class="bg-ul-blue text-white py-2.5 rounded font-bold uppercase text-[10px]">Internal Rpt</button>
+                                <button onclick="downloadReport('customer')" class="bg-ul-blue text-white py-2.5 rounded font-bold uppercase text-[10px]">Customer Rpt</button>
+                                <button onclick="downloadReport('weekly-ldh')" class="bg-ul-vermilion text-white py-2.5 rounded font-bold uppercase text-[10px] shadow-md">Weekly LDH</button>
+                                <button onclick="downloadReport('monthly-ldh')" class="bg-ul-vermilion text-white py-2.5 rounded font-bold uppercase text-[10px] shadow-md">Monthly LDH</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const CURRENT_USER = "ckimmel";
+        let companies = [], projects = [], users = [], assignments = [], userAssignedProjects = [];
+        let currentWeekStart = null, currentStatus = { is_finished: false, is_locked: false };
+
+        const sorter = (a, b) => (a.name || a.user_id || "").toLowerCase().localeCompare((b.name || b.user_id || "").toLowerCase());
+
+        function getStartOfCurrentWeek() {
+            const today = new Date(); const day = today.getDay(); const offset = (day + 1) % 7; 
+            const d = new Date(today); d.setDate(today.getDate() - offset); d.setHours(0,0,0,0); return d;
+        }
+
+        async function init() {
+            try {
+                currentWeekStart = getStartOfCurrentWeek();
+                await Promise.all([loadCompanies(), loadProjects(), loadUsers(), loadAssignments()]);
+                filterUserProjects();
+                populateSelects();
+                renderAdminLists();
+                renderAssignments();
+                updateAssignProjOpts();
+                renderGrid();
+            } catch (err) {
+                console.error("Initialization Failed:", err);
+            }
+        }
+
+        async function loadCompanies() {
+            const res = await fetch('/admin/companies');
+            companies = (await res.json()).sort(sorter);
+        }
+        async function loadProjects() {
+            const res = await fetch('/admin/projects');
+            projects = (await res.json()).sort(sorter);
+        }
+        async function loadUsers() {
+            const res = await fetch('/admin/users');
+            users = (await res.json()).sort(sorter);
+        }
+        async function loadAssignments() {
+            const res = await fetch('/admin/assignments');
+            assignments = await res.json();
+            filterUserProjects();
+        }
+
+        function filterUserProjects() {
+            const myAssignedIds = assignments.filter(a => a.user_id === CURRENT_USER).map(a => a.project_id);
+            userAssignedProjects = projects.filter(p => myAssignedIds.includes(p.id));
+        }
+
+        function populateSelects() {
+            const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+            const mSel = document.getElementById('report-month');
+            if (mSel) {
+                mSel.innerHTML = months.map((m, i) => `<option value="${i+1}">${m}</option>`).join('');
+                mSel.value = new Date().getMonth() + 1;
+            }
+
+            const setOptions = (id, data, format) => {
+                const el = document.getElementById(id);
+                if (el) el.innerHTML = data.map(format).join('');
+            };
+
+            setOptions('proj-company-select', companies, c => `<option value="${c.id}">${c.name}</option>`);
+            setOptions('assign-comp-select', companies, c => `<option value="${c.id}">${c.name}</option>`);
+            setOptions('assign-user-select', users, u => `<option value="${u.id}">${u.name}</option>`);
+            
+            const filterEl = document.getElementById('admin-proj-filter');
+            if (filterEl) filterEl.innerHTML = '<option value="all">All Entities</option>' + companies.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+            
+            const assignFilter = document.getElementById('assign-filter-user');
+            if (assignFilter) assignFilter.innerHTML = '<option value="all">All Staff</option>' + users.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
+        }
+
+        function updateAssignProjOpts() {
+            const sel = document.getElementById('assign-comp-select');
+            if (!sel) return;
+            const cId = sel.value;
+            const pSel = document.getElementById('assign-proj-select');
+            if (pSel) pSel.innerHTML = projects.filter(p => p.company_id === cId).map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+        }
+
+        function renderAdminLists() {
+            const cList = document.getElementById('admin-companies-list');
+            if (cList) cList.innerHTML = companies.map(c => `
+                <div class="flex items-center justify-between p-3 bg-white border border-slate-200 rounded-lg group shadow-sm text-sm font-bold">
+                    <span class="text-ul-blue cursor-pointer hover:text-ul-vermilion uppercase tracking-tight" onclick="editCompany('${c.id}')">${c.name}</span>
+                    <button onclick="disableCompany('${c.id}')" class="text-slate-300 text-[10px] font-bold hover:text-ul-vermilion uppercase tracking-widest transition">Disable</button>
+                </div>
+            `).join('');
+
+            const filterEl = document.getElementById('admin-proj-filter');
+            if (!filterEl) return;
+            const filterId = filterEl.value;
+            const filteredProjs = filterId === 'all' ? projects : projects.filter(p => p.company_id === filterId);
+            const pList = document.getElementById('admin-projects-list');
+            if (pList) pList.innerHTML = filteredProjs.map(p => `
+                <div class="flex items-center justify-between p-3 bg-white border border-slate-200 rounded-lg group shadow-sm">
+                    <div class="cursor-pointer transition w-full" onclick="editProject('${p.id}')">
+                        <div class="text-sm font-bold text-ul-blue hover:text-ul-vermilion tracking-tight">${p.name}</div>
+                        <div class="text-[9px] text-slate-400 uppercase tracking-widest mt-0.5 font-bold">${p.task_order_number || 'No TO#'} • ${p.program_office || 'No Office'}</div>
+                    </div>
+                    <button onclick="disableProject('${p.id}')" class="text-slate-300 text-[10px] font-bold hover:text-ul-vermilion ml-2 uppercase tracking-widest transition">Disable</button>
+                </div>
+            `).join('');
+        }
+
+        function renderAssignments() {
+            const filterEl = document.getElementById('assign-filter-user');
+            if (!filterEl) return;
+            const filterId = filterEl.value;
+            const filtered = (filterId === 'all' ? assignments : assignments.filter(a => a.user_id === filterId))
+                .sort((a, b) => {
+                    const uA = (users.find(u => u.id === a.user_id)?.name || "").toLowerCase();
+                    const uB = (users.find(u => u.id === b.user_id)?.name || "").toLowerCase();
+                    if (uA !== uB) return uA.localeCompare(uB);
+                    const pA = (projects.find(p => p.id === a.project_id)?.name || "").toLowerCase();
+                    const pB = (projects.find(p => p.id === b.project_id)?.name || "").toLowerCase();
+                    return pA.localeCompare(pB);
+                });
+            const list = document.getElementById('assignments-list');
+            if (list) list.innerHTML = filtered.map(a => {
+                const u = users.find(user => user.id === a.user_id);
+                const p = projects.find(proj => proj.id === a.project_id);
+                return `
+                    <div class="flex items-center justify-between p-3 bg-white border border-slate-100 rounded-lg text-xs shadow-sm">
+                        <span><b class="text-ul-blue uppercase tracking-tight">${u ? u.name : a.user_id}</b> <span class="text-ul-vermilion mx-2 font-black">&raquo;</span> ${p ? p.name : a.project_id}</span>
+                        <button onclick="removeAssignment('${a.user_id}', '${a.project_id}')" class="text-slate-200 hover:text-ul-vermilion p-1 text-lg font-black transition">&times;</button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function saveAll() {
+            const btn = document.getElementById('save-btn'); if (!btn) return;
+            btn.classList.add('loading'); btn.innerText = "Syncing...";
+            const entries = [];
+            document.querySelectorAll('#grid-body tr').forEach(row => {
+                const cId = row.querySelector('.comp-sel').value;
+                const pId = row.querySelector('.proj-sel').value;
+                const cat = row.querySelector('.cat-sel').value;
+                const desc = row.querySelector('.desc-inp').value;
+                const cName = (companies.find(c => c.id === cId) || {}).name;
+                const p = projects.find(p => p.id === pId) || {};
+                row.querySelectorAll('.hr-inp').forEach(inp => {
+                    const h = parseFloat(inp.value || 0);
+                    if (h > 0) {
+                        const d = new Date(currentWeekStart); d.setDate(currentWeekStart.getDate() + parseInt(inp.dataset.day));
+                        entries.push({
+                            user_id: CURRENT_USER, user_display_name: "Chris Kimmel", date: d.toISOString().split('T')[0],
+                            company_id: cId, company_name: cName,
+                            project_id: pId, project_name: p.name, task_order_number: p.task_order_number,
+                            program_office: p.program_office, category: cat, description: desc, hours: h, status: "In Progress"
+                        });
+                    }
+                });
+            });
+            try {
+                for (let e of entries) await fetch('/entries', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(e)});
+                alert("Cloud Sync Successful.");
+            } catch (err) { alert("Sync Error!"); }
+            btn.classList.remove('loading'); btn.innerText = "Save Changes";
+            loadEntries();
+        }
+
+        async function toggleFinish() {
+            const month = currentWeekStart.getMonth() + 1, year = currentWeekStart.getFullYear();
+            await fetch(`/entries/finish?user_id=${CURRENT_USER}&month=${month}&year=${year}&finished=${!currentStatus.is_finished}`, { method: 'POST' });
+            loadEntries();
+        }
+
+        async function refreshStatuses() {
+            const m = document.getElementById('report-month').value, y = document.getElementById('report-year').value;
+            const [sRes, eRes] = await Promise.all([
+                fetch(`/admin/status?month=${m}&year=${y}`),
+                fetch('/entries?user_id=' + document.getElementById('admin-user-id').value) // Fallback for summary
+            ]);
+            
+            const statuses = await sRes.json();
+            const list = document.getElementById('admin-status-list');
+            if (list) list.innerHTML = statuses.map(s => `
+                <div class="flex items-center justify-between p-2 bg-white border border-slate-100 rounded text-[10px] font-bold uppercase shadow-sm">
+                    <span class="text-ul-blue">${s.user_id}</span>
+                    <div class="flex gap-2">
+                        <span class="${s.is_finished ? 'text-green-600' : 'text-slate-300'} font-black">${s.is_finished ? 'FINISHED' : 'OPEN'}</span>
+                        <span class="${s.is_locked ? 'text-rose-600' : 'text-slate-100'} font-black">${s.is_locked ? 'LOCKED' : 'UNLOCKED'}</span>
+                    </div>
+                </div>
+            `).join('');
+
+            // Render Admin Monthly Aggregates
+            const allEntries = await (await fetch('/entries?user_id=')).json(); // Implementation detail: needs logic to fetch ALL
+            renderMonthlyView(allEntries, 'admin-monthly-summary', m, y);
+        }
+
+        function renderMonthlyView(allEntries, targetId, month, year) {
+            const target = document.getElementById(targetId);
+            if (!target) return;
+            
+            const filtered = allEntries.filter(e => {
+                const d = new Date(e.date + 'T00:00:00');
+                return (d.getMonth() + 1) == month && d.getFullYear() == year;
+            });
+
+            const summary = {};
+            filtered.forEach(e => {
+                const key = `${e.company_name} | ${e.project_name}`;
+                summary[key] = (summary[key] || 0) + e.hours;
+            });
+
+            if (Object.keys(summary).length === 0) {
+                target.innerHTML = '<div class="text-center py-10 text-slate-300 italic">No data logged for this period.</div>';
+                return;
+            }
+
+            target.innerHTML = Object.entries(summary).sort().map(([proj, hours]) => `
+                <div class="flex justify-between items-center p-3 bg-white border rounded-lg shadow-sm">
+                    <div class="text-xs font-bold text-ul-blue uppercase">${proj}</div>
+                    <div class="text-sm font-black text-ul-vermilion">${hours} hrs</div>
+                </div>
+            `).join('') + `<div class="pt-4 border-t text-right font-black text-ul-blue">TOTAL: ${Object.values(summary).reduce((a,b)=>a+b,0)} hrs</div>`;
+        }
+
+        async function lockTimesheet() {
+            const uId = document.getElementById('admin-user-id').value, m = document.getElementById('report-month').value, y = document.getElementById('report-year').value;
+            await fetch(`/admin/lock-timesheet?admin_user_id=${CURRENT_USER}`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({user_id:uId, period_start:`${y}-${m.padStart(2,'0')}-01`, is_locked:true, is_finished: true})});
+            refreshStatuses(); alert("Staff Period Finalized.");
+        }
+
+        async function loadEntries() {
+            const tbody = document.getElementById('grid-body');
+            if (!tbody) return;
+            tbody.innerHTML = '<tr><td colspan="13" class="text-center py-16 text-slate-400 text-sm font-bold uppercase tracking-widest italic">Synchronizing Data Integrity...</td></tr>';
+            const month = currentWeekStart.getMonth() + 1, year = currentWeekStart.getFullYear();
+            try {
+                const [sRes, eRes] = await Promise.all([fetch(`/entries/status?user_id=${CURRENT_USER}&month=${month}&year=${year}`), fetch(`/entries?user_id=${CURRENT_USER}`)]);
+                currentStatus = await sRes.json();
+                const allEntries = await eRes.json();
+                
+                const weekEnd = new Date(currentWeekStart); weekEnd.setDate(currentWeekStart.getDate() + 7);
+                const weekEntries = allEntries.filter(e => { const d = new Date(e.date + 'T00:00:00'); return d >= currentWeekStart && d < weekEnd; });
+                
+                tbody.innerHTML = '';
+                const isLocked = currentStatus.is_locked || currentStatus.is_finished;
+                const lockNotice = document.getElementById('lock-notice'); if(lockNotice) lockNotice.classList.toggle('hidden', !currentStatus.is_locked);
+                const saveBtn = document.getElementById('save-btn'); if(saveBtn) { saveBtn.disabled = isLocked; saveBtn.classList.toggle('opacity-50', isLocked); }
+                const addBtn = document.getElementById('add-row-btn'); if(addBtn) { addBtn.disabled = isLocked; addBtn.classList.toggle('opacity-50', isLocked); }
+                
+                const fBtn = document.getElementById('finish-btn');
+                if (fBtn) {
+                    fBtn.classList.remove('hidden');
+                    if (currentStatus.is_locked) fBtn.classList.add('hidden');
+                    else fBtn.innerText = currentStatus.is_finished ? "Re-open for Edits" : "Finish Month";
+                }
+
+                if (weekEntries.length === 0) { if(!isLocked) addRow(); }
+                const groups = {};
+                weekEntries.forEach(e => {
+                    const key = `${e.company_id}|${e.project_id}|${e.category}|${e.description}`;
+                    if (!groups[key]) groups[key] = { ...e, days: new Array(7).fill(0) };
+                    const d = new Date(e.date + 'T00:00:00');
+                    const idx = Math.round((d - currentWeekStart) / 86400000);
+                    if (idx >= 0 && idx < 7) groups[key].days[idx] = e.hours;
+                });
+                Object.values(groups).forEach(g => addRow(g));
+
+                // Refresh User Monthly View
+                const monthName = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][month-1];
+                document.getElementById('monthly-label').innerText = `${monthName} ${year} Summary`;
+                renderMonthlyView(allEntries, 'user-monthly-grid', month, year);
+
+            } catch (err) { console.error("Load Entries Failed:", err); }
+        }
+
+        function addRow(data = {}) {
+            const tbody = document.getElementById('grid-body');
+            if (!tbody) return;
+            const row = document.createElement('tr');
+            row.className = "transition border-l-4 border-transparent hover:border-ul-vermilion hover:bg-slate-50";
+            
+            const myAssignedComps = companies.filter(c => userAssignedProjects.some(p => p.company_id === c.id));
+            const compOpts = myAssignedComps.map(c => `<option value="${c.id}" ${data.company_id === c.id ? 'selected':''}>${c.name}</option>`).join('');
+            
+            const currentCId = data.company_id || (myAssignedComps[0] ? myAssignedComps[0].id : '');
+            const filteredProjs = userAssignedProjects.filter(p => p.company_id === currentCId);
+            const projOpts = filteredProjs.map(p => `<option value="${p.id}" ${data.project_id === p.id ? 'selected':''}>${p.name}</option>`).join('');
+            
+            const hours = data.days || [0,0,0,0,0,0,0];
+            row.innerHTML = `
+                <td class="px-2 py-4 sticky-col bg-white shadow-sm"><select class="p-2 border border-slate-200 rounded-lg text-[10px] w-32 comp-sel font-bold text-ul-blue uppercase outline-none" onchange="updateRowProjOpts(this)">${compOpts}</select></td>
+                <td class="px-2 py-4"><select class="p-2 border border-slate-200 rounded-lg text-[10px] w-56 proj-sel font-bold text-ul-blue uppercase outline-none">${projOpts}</select></td>
+                <td class="px-2 py-4"><select class="p-2 border border-slate-200 rounded-lg text-[10px] w-32 cat-sel outline-none">
+                    <option>Development</option><option>Admin</option><option>Research</option><option>Maintenance</option><option>Documentation</option>
+                </select></td>
+                <td class="px-2 py-4"><input type="text" value="${data.description||''}" placeholder="..." class="p-2 border border-slate-200 rounded-lg text-[11px] w-64 desc-inp outline-none text-slate-600 font-semibold shadow-inner"></td>
+                ${hours.map((h, i) => `<td class="px-1 py-4 text-center"><input type="number" step="0.25" value="${h||''}" class="grid-input hr-inp text-xs font-black text-ul-blue" data-day="${i}" onchange="calcTotal(this)"></td>`).join('')}
+                <td class="text-center font-black text-ul-vermilion text-sm row-tot">${hours.reduce((a,b)=>a+b,0)}</td>
+                <td class="px-4 text-right"><button onclick="this.closest('tr').remove()" class="text-slate-200 hover:text-ul-vermilion font-bold transition text-xl">&times;</button></td>
+            `;
+            tbody.appendChild(row);
+        }
+
+        function updateRowProjOpts(sel) {
+            const cId = sel.value; const pSel = sel.closest('tr').querySelector('.proj-sel');
+            if (pSel) pSel.innerHTML = userAssignedProjects.filter(p => p.company_id === cId).map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+        }
+
+        function switchUserView(v) {
+            document.getElementById('user-weekly-container').classList.toggle('hidden', v !== 'weekly');
+            document.getElementById('user-monthly-container').classList.toggle('hidden', v !== 'monthly');
+            document.getElementById('user-view-weekly').className = v === 'weekly' ? 'px-4 py-2 text-sm font-bold border-b-2 border-ul-vermilion text-ul-vermilion' : 'px-4 py-2 text-sm font-bold text-slate-400';
+            document.getElementById('user-view-monthly').className = v === 'monthly' ? 'px-4 py-2 text-sm font-bold border-b-2 border-ul-vermilion text-ul-vermilion' : 'px-4 py-2 text-sm font-bold text-slate-400';
+        }
+
+        function switchAdminView(v) {
+            document.getElementById('admin-status-container').classList.toggle('hidden', v !== 'status');
+            document.getElementById('admin-monthly-container').classList.toggle('hidden', v !== 'monthly');
+            document.getElementById('admin-view-status').className = v === 'status' ? 'px-4 py-1.5 font-bold border-b-2 border-ul-vermilion text-ul-vermilion' : 'px-4 py-1.5 font-bold text-slate-400';
+            document.getElementById('admin-view-monthly').className = v === 'monthly' ? 'px-4 py-1.5 font-bold border-b-2 border-ul-vermilion text-ul-vermilion' : 'px-4 py-1.5 font-bold text-slate-400';
+            if (v === 'monthly') refreshStatuses();
+        }
+
+        function editCompany(id) {
+            const c = companies.find(comp => comp.id === id); if (!c) return;
+            document.getElementById('edit-comp-id').value = c.id; document.getElementById('new-company-name').value = c.name;
+            document.getElementById('comp-save-btn').innerText = "Update"; 
+            const resetBtn = document.getElementById('comp-reset-btn'); if(resetBtn) resetBtn.classList.remove('hidden');
+        }
+        function resetCompForm() {
+            document.getElementById('edit-comp-id').value = ''; document.getElementById('new-company-name').value = '';
+            document.getElementById('comp-save-btn').innerText = "Add"; 
+            const resetBtn = document.getElementById('comp-reset-btn'); if(resetBtn) resetBtn.classList.add('hidden');
+        }
+        async function addCompany() {
+            const editId = document.getElementById('edit-comp-id').value, name = document.getElementById('new-company-name').value;
+            if (!name) return;
+            await fetch(editId ? `/admin/companies/${editId}` : '/admin/companies', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name})});
+            resetCompForm(); await loadCompanies(); populateSelects(); renderAdminLists();
+        }
+
+        function editProject(id) {
+            const p = projects.find(proj => proj.id === id); if (!p) return;
+            document.getElementById('edit-proj-id').value = p.id; document.getElementById('proj-company-select').value = p.company_id;
+            document.getElementById('new-proj-name').value = p.name; document.getElementById('new-proj-acct').value = p.account_code || '';
+            document.getElementById('new-proj-to').value = p.task_order_number || ''; document.getElementById('new-proj-po').value = p.program_office || '';
+            document.getElementById('proj-save-btn').innerText = "Update Project"; 
+            const resetBtn = document.getElementById('proj-reset-btn'); if(resetBtn) resetBtn.classList.remove('hidden');
+        }
+        function resetProjForm() {
+            document.getElementById('edit-proj-id').value = ''; document.getElementById('new-proj-name').value = '';
+            document.getElementById('new-proj-acct').value = ''; document.getElementById('new-proj-to').value = '';
+            document.getElementById('new-proj-po').value = ''; document.getElementById('proj-save-btn').innerText = "Add Project";
+            const resetBtn = document.getElementById('proj-reset-btn'); if(resetBtn) resetBtn.classList.add('hidden');
+        }
+        async function addProject() {
+            const editId = document.getElementById('edit-proj-id').value, cId = document.getElementById('proj-company-select').value;
+            const name = document.getElementById('new-proj-name').value, acct = document.getElementById('new-proj-acct').value, to = document.getElementById('new-proj-to').value, po = document.getElementById('new-proj-po').value;
+            if (!name) return;
+            await fetch(editId ? `/admin/projects/${editId}` : '/admin/projects', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({company_id:cId, name, account_code:acct, task_order_number:to, program_office:po})});
+            resetProjForm(); await loadProjects(); populateSelects(); renderAdminLists();
+        }
+
+        async function assignUser() {
+            const uId = document.getElementById('assign-user-select').value, pId = document.getElementById('assign-proj-select').value;
+            const res = await fetch('/admin/assignments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id:uId, project_id:pId })});
+            const r = await res.json(); if (r.status === 'already_exists') alert("Exists!"); else { await loadAssignments(); renderAssignments(); }
+        }
+        async function removeAssignment(uId, pId) {
+            if (!confirm("Terminate?")) return;
+            await fetch(`/admin/assignments?user_id=${uId}&project_id=${pId}`, { method: 'DELETE' });
+            await loadAssignments(); renderAssignments();
+        }
+
+        function switchTab(tab) {
+            const uSect = document.getElementById('section-user'), aSect = document.getElementById('section-admin');
+            const uTab = document.getElementById('tab-user'), aTab = document.getElementById('tab-admin');
+            if (uSect) uSect.classList.toggle('hidden', tab !== 'user');
+            if (aSect) aSect.classList.toggle('hidden', tab !== 'admin');
+            if (uTab) uTab.classList.toggle('tab-active', tab === 'user');
+            if (aTab) aTab.classList.toggle('tab-active', tab === 'admin');
+            if (tab === 'admin') { refreshStatuses(); renderAdminLists(); renderAssignments(); }
+            if (tab === 'user') { filterUserProjects(); renderGrid(); }
+        }
+        function calcTotal(inp) {
+            const row = inp.closest('tr'); let t = 0;
+            row.querySelectorAll('.hr-inp').forEach(i => t += parseFloat(i.value || 0));
+            const totEl = row.querySelector('.row-tot'); if (totEl) totEl.innerText = t;
+        }
+        function downloadReport(t) {
+            const uId = document.getElementById('admin-user-id').value, m = document.getElementById('report-month').value, y = document.getElementById('report-year').value;
+            window.location.href = `/reports/${t}/${uId}/${m}/${y}`;
+        }
+        function changeWeek(d) { if (currentWeekStart) { currentWeekStart.setDate(currentWeekStart.getDate() + d); renderGrid(); } }
+
+        function renderGrid() {
+            const weekLabel = document.getElementById('week-label');
+            if (!weekLabel || !currentWeekStart) return;
+            const weekEnd = new Date(currentWeekStart); weekEnd.setDate(currentWeekStart.getDate() + 6);
+            weekLabel.innerText = `${currentWeekStart.toLocaleDateString()} - ${weekEnd.toLocaleDateString()}`;
+            for (let i = 0; i < 7; i++) {
+                const d = new Date(currentWeekStart); d.setDate(currentWeekStart.getDate() + i);
+                const dayNames = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+                const hEl = document.getElementById(`day-${i}`);
+                if (hEl) hEl.innerHTML = `<span class="font-heading tracking-widest text-[10px]">${dayNames[i]}</span><br><span class="text-[9px] opacity-60 font-bold">${d.getMonth()+1}/${d.getDate()}</span>`;
+            }
+            loadEntries();
+        }
+
+        init();
+    </script>
+</body>
+</html>

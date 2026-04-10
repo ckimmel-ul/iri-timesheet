@@ -1,0 +1,11 @@
+venv/
+__pycache__/
+*.pyc
+.env
+local_db.json
+imported_lookups.json
+reports/
+local_staging/
+*.xlsx
+*.log
+.vscode/

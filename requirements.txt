@@ -1,0 +1,8 @@
+lfastapi
+uvicorn
+google-cloud-firestore
+pandas
+xlsxwriter
+openpyxl
+pydantic
+python-dateutil
