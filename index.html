@@ -51,6 +51,7 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
                 <h1 class="text-xl font-bold tracking-tight uppercase">Informatics Research Institute</h1>
                 <div class="flex gap-6">
                     <div onclick="switchTab('user')" id="tab-user" class="tab-btn px-2 py-1 text-sm nav-link tab-active">Timesheet</div>
+                    <div onclick="switchTab('manager')" id="tab-manager" class="tab-btn px-2 py-1 text-sm nav-link">Manager</div>
                     <div onclick="switchTab('admin')" id="tab-admin" class="tab-btn px-2 py-1 text-sm nav-link">Admin</div>
                 </div>
             </div>
@@ -86,7 +87,7 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
                         </button>
                     </div>
                     <div class="flex gap-3">
-                        <button id="finish-btn" onclick="toggleFinish()" class="hidden border-2 border-ul-vermilion text-ul-vermilion px-5 py-2 rounded-lg font-bold text-sm uppercase transition">Finish Month</button>
+                        <button id="finish-btn" onclick="submitTimesheet()" class="hidden border-2 border-ul-vermilion text-ul-vermilion px-5 py-2 rounded-lg font-bold text-sm uppercase transition">Submit Month</button>
                         <button onclick="addRow()" id="add-row-btn" class="bg-white border-2 border-ul-vermilion text-ul-vermilion px-5 py-2 rounded-lg font-bold text-sm flex items-center gap-2 hover:bg-slate-50">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                             Add Row
@@ -158,6 +159,21 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
             </div>
         </div>
 
+        <!-- MANAGER SECTION -->
+        <div id="section-manager" class="hidden">
+            <div class="bg-white rounded-xl shadow-lg border p-6 mb-8">
+                <div class="flex justify-between items-center mb-6 border-b pb-4">
+                    <h2 class="text-xl font-bold text-ul-blue uppercase tracking-tight">Project Approvals</h2>
+                    <div id="manager-stats" class="text-xs font-bold text-slate-400 uppercase tracking-widest">
+                        Pending: <span id="pending-count" class="text-ul-vermilion">0</span>
+                    </div>
+                </div>
+                <div id="manager-pending-list" class="space-y-6">
+                    <!-- Dynamic PM Approval Rows -->
+                </div>
+            </div>
+        </div>
+
         <!-- ADMIN SECTION -->
         <div id="section-admin" class="hidden">
             <div class="grid grid-cols-1 gap-8 text-sm">
@@ -192,6 +208,7 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
                             <input type="text" id="new-proj-acct" placeholder="Account Code" class="p-2.5 border border-slate-300 rounded-lg text-sm outline-none">
                             <input type="text" id="new-proj-to" placeholder="Task Order #" class="p-2.5 border border-slate-300 rounded-lg text-sm outline-none">
                             <input type="text" id="new-proj-po" placeholder="Program Office" class="p-2.5 border border-slate-300 rounded-lg text-sm outline-none">
+                            <input type="text" id="new-proj-manager" placeholder="Manager ID" class="p-2.5 border border-slate-300 rounded-lg text-sm outline-none">
                             <div class="flex gap-2 col-span-2">
                                 <button onclick="addProject()" id="proj-save-btn" class="flex-1 bg-ul-vermilion text-white py-2 rounded-lg text-sm font-bold uppercase tracking-wide">Save Project</button>
                                 <button onclick="resetProjForm()" id="proj-reset-btn" class="hidden bg-slate-200 text-slate-600 px-6 py-2 rounded-lg text-sm font-bold">Cancel</button>
@@ -416,7 +433,8 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
                             user_id: CURRENT_USER, user_display_name: "Chris Kimmel", date: d.toISOString().split('T')[0],
                             company_id: cId, company_name: cName,
                             project_id: pId, project_name: p.name, task_order_number: p.task_order_number,
-                            program_office: p.program_office, category: cat, description: desc, hours: h, status: "In Progress"
+                            program_office: p.program_office, category: cat, description: desc, hours: h,
+                            manager_id: p.manager_id, approval_status: "Pending"
                         });
                     }
                 });
@@ -459,10 +477,86 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
             saveTimeout = setTimeout(saveAll, 2000);
         }
 
-        async function toggleFinish() {
+        async function submitTimesheet() {
             const month = currentWeekStart.getMonth() + 1, year = currentWeekStart.getFullYear();
-            await fetch(`/entries/finish?user_id=${CURRENT_USER}&month=${month}&year=${year}&finished=${!currentStatus.is_finished}`, { method: 'POST' });
+            await fetch(`/entries/submit?user_id=${CURRENT_USER}&month=${month}&year=${year}`, { method: 'POST' });
             loadEntries();
+        }
+
+        async function renderManagerDashboard() {
+            const list = document.getElementById('manager-pending-list');
+            if (!list) return;
+            list.innerHTML = '<div class="text-center py-10 opacity-30 italic">Searching for pending time obligations...</div>';
+            
+            try {
+                const res = await fetch(`/manager/pending?manager_id=${CURRENT_USER}`);
+                const pending = await res.json();
+                const pendingCountEl = document.getElementById('pending-count');
+                if (pendingCountEl) pendingCountEl.innerText = pending.length;
+
+                if (pending.length === 0) {
+                    list.innerHTML = '<div class="text-center py-10 text-slate-400 font-bold uppercase tracking-widest italic bg-slate-50 rounded-xl border-2 border-dashed">No actions required. All time entries are resolved.</div>';
+                    return;
+                }
+
+                // Group by User
+                const groups = {};
+                pending.forEach(e => {
+                    if (!groups[e.user_id]) groups[e.user_id] = { name: e.user_display_name, entries: [] };
+                    groups[e.user_id].entries.push(e);
+                });
+
+                list.innerHTML = Object.entries(groups).map(([uId, group]) => `
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+                        <div class="bg-ul-blue px-5 py-3 text-white flex justify-between items-center">
+                            <span class="font-bold uppercase tracking-wider text-xs">${group.name}</span>
+                            <span class="bg-ul-vermilion px-2 py-0.5 rounded-full text-[10px] font-black">${group.entries.length} items</span>
+                        </div>
+                        <div class="divide-y divide-slate-200">
+                            ${group.entries.map(e => `
+                                <div class="p-4 bg-white hover:bg-slate-50 transition grid grid-cols-12 items-center gap-4">
+                                    <div class="col-span-2 text-[10px] font-black text-ul-blue uppercase">
+                                        ${new Date(e.date + 'T00:00:00').toLocaleDateString()}
+                                    </div>
+                                    <div class="col-span-3">
+                                        <div class="text-[10px] font-bold text-ul-vermilion uppercase tracking-tighter">${e.project_name}</div>
+                                        <div class="text-[9px] text-slate-400 uppercase font-bold">${e.category}</div>
+                                    </div>
+                                    <div class="col-span-3 text-[11px] text-slate-600 font-semibold italic truncate">
+                                        "${e.description}"
+                                    </div>
+                                    <div class="col-span-1 text-center font-black text-ul-blue">
+                                        ${e.hours}h
+                                    </div>
+                                    <div class="col-span-3 flex justify-end gap-2">
+                                        <button onclick="rejectEntry('${e.id}')" class="px-3 py-1.5 border border-rose-200 text-rose-600 rounded-lg text-[10px] font-black uppercase hover:bg-rose-600 hover:text-white transition">Reject</button>
+                                        <button onclick="approveEntry('${e.id}')" class="px-3 py-1.5 bg-green-600 text-white rounded-lg text-[10px] font-black uppercase hover:bg-green-700 shadow-sm transition">Approve</button>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) {
+                console.error("Manager Dashboard Error:", err);
+                list.innerHTML = '<div class="text-red-500 text-center font-bold uppercase p-10">Load Failed: Connectivity Interrupted</div>';
+            }
+        }
+
+        async function approveEntry(id) {
+            await fetch(`/manager/approve-entry/${id}?manager_id=${CURRENT_USER}`, { method: 'POST' });
+            renderManagerDashboard();
+        }
+
+        async function rejectEntry(id) {
+            const comment = prompt("Enter rejection reason:");
+            if (comment === null) return;
+            await fetch(`/manager/reject-entry/${id}?manager_id=${CURRENT_USER}`, { 
+                method: 'POST', 
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ comment })
+            });
+            renderManagerDashboard();
         }
 
         async function refreshStatuses() {
@@ -478,6 +572,7 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
                 <div class="flex items-center justify-between p-2 bg-white border border-slate-100 rounded text-[10px] font-bold uppercase shadow-sm">
                     <span class="text-ul-blue">${s.user_id}</span>
                     <div class="flex gap-2">
+                        <span class="text-xs font-black text-ul-vermilion mr-2">${s.status || 'Draft'}</span>
                         <span class="${s.is_finished ? 'text-green-600' : 'text-slate-300'} font-black">${s.is_finished ? 'FINISHED' : 'OPEN'}</span>
                         <span class="${s.is_locked ? 'text-rose-600' : 'text-slate-100'} font-black">${s.is_locked ? 'LOCKED' : 'UNLOCKED'}</span>
                     </div>
@@ -599,8 +694,8 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
                 const fBtn = document.getElementById('finish-btn');
                 if (fBtn) {
                     fBtn.classList.remove('hidden');
-                    if (currentStatus.is_locked) fBtn.classList.add('hidden');
-                    else fBtn.innerText = currentStatus.is_finished ? "Re-open for Edits" : "Finish Month";
+                    if (currentStatus.status === 'Approved') fBtn.classList.add('hidden');
+                    else fBtn.innerText = currentStatus.status === 'Submitted' ? "Re-submit Month" : "Submit Month";
                 }
 
                 if (weekEntries.length === 0) { if(!isLocked) addRow(); }
@@ -644,8 +739,12 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
             const projOpts = filteredProjs.map(p => `<option value="${p.id}" ${data.project_id === p.id ? 'selected':''}>${p.name}</option>`).join('');
             
             const hours = data.days || [0,0,0,0,0,0,0];
+            const statusColor = data.approval_status === 'Approved' ? 'bg-green-100 text-green-700' : (data.approval_status === 'Rejected' ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-400');
             row.innerHTML = `
-                <td class="px-2 py-4 sticky-col bg-white shadow-sm"><select class="p-2 border border-slate-200 rounded-lg text-[10px] w-32 comp-sel font-bold text-ul-blue uppercase outline-none" onchange="updateRowProjOpts(this); calcTotal()">${compOpts}</select></td>
+                <td class="px-2 py-4 sticky-col bg-white shadow-sm">
+                    <select class="p-2 border border-slate-200 rounded-lg text-[10px] w-32 comp-sel font-bold text-ul-blue uppercase outline-none" onchange="updateRowProjOpts(this); calcTotal()">${compOpts}</select>
+                    ${data.approval_status ? `<div class="mt-1 px-2 py-0.5 rounded text-[8px] font-black uppercase text-center ${statusColor}" title="${data.manager_comment || ''}">${data.approval_status}</div>` : ''}
+                </td>
                 <td class="px-2 py-4"><select class="p-2 border border-slate-200 rounded-lg text-[10px] w-56 proj-sel font-bold text-ul-blue uppercase outline-none" onchange="calcTotal()">${projOpts}</select></td>
                 <td class="px-2 py-4"><select class="p-2 border border-slate-200 rounded-lg text-[10px] w-32 cat-sel outline-none" onchange="calcTotal()">
                     <option>Development</option><option>Admin</option><option>Research</option><option>Maintenance</option><option>Documentation</option>
@@ -702,20 +801,22 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
             document.getElementById('edit-proj-id').value = p.id; document.getElementById('proj-company-select').value = p.company_id;
             document.getElementById('new-proj-name').value = p.name; document.getElementById('new-proj-acct').value = p.account_code || '';
             document.getElementById('new-proj-to').value = p.task_order_number || ''; document.getElementById('new-proj-po').value = p.program_office || '';
+            document.getElementById('new-proj-manager').value = p.manager_id || '';
             document.getElementById('proj-save-btn').innerText = "Update Project"; 
             const resetBtn = document.getElementById('proj-reset-btn'); if(resetBtn) resetBtn.classList.remove('hidden');
         }
         function resetProjForm() {
             document.getElementById('edit-proj-id').value = ''; document.getElementById('new-proj-name').value = '';
             document.getElementById('new-proj-acct').value = ''; document.getElementById('new-proj-to').value = '';
-            document.getElementById('new-proj-po').value = ''; document.getElementById('proj-save-btn').innerText = "Add Project";
+            document.getElementById('new-proj-po').value = ''; document.getElementById('new-proj-manager').value = '';
+            document.getElementById('proj-save-btn').innerText = "Add Project";
             const resetBtn = document.getElementById('proj-reset-btn'); if(resetBtn) resetBtn.classList.add('hidden');
         }
         async function addProject() {
             const editId = document.getElementById('edit-proj-id').value, cId = document.getElementById('proj-company-select').value;
-            const name = document.getElementById('new-proj-name').value, acct = document.getElementById('new-proj-acct').value, to = document.getElementById('new-proj-to').value, po = document.getElementById('new-proj-po').value;
+            const name = document.getElementById('new-proj-name').value, acct = document.getElementById('new-proj-acct').value, to = document.getElementById('new-proj-to').value, po = document.getElementById('new-proj-po').value, mgr = document.getElementById('new-proj-manager').value;
             if (!name) return;
-            await fetch(editId ? `/admin/projects/${editId}` : '/admin/projects', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({company_id:cId, name, account_code:acct, task_order_number:to, program_office:po})});
+            await fetch(editId ? `/admin/projects/${editId}` : '/admin/projects', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({company_id:cId, name, account_code:acct, task_order_number:to, program_office:po, manager_id:mgr})});
             resetProjForm(); await loadProjects(); populateSelects(); renderAdminLists();
         }
 
@@ -731,13 +832,16 @@ Notes: Uses Tailwind CSS and vanilla JavaScript for a responsive UI.
         }
 
         function switchTab(tab) {
-            const uSect = document.getElementById('section-user'), aSect = document.getElementById('section-admin');
-            const uTab = document.getElementById('tab-user'), aTab = document.getElementById('tab-admin');
+            const uSect = document.getElementById('section-user'), aSect = document.getElementById('section-admin'), mSect = document.getElementById('section-manager');
+            const uTab = document.getElementById('tab-user'), aTab = document.getElementById('tab-admin'), mTab = document.getElementById('tab-manager');
             if (uSect) uSect.classList.toggle('hidden', tab !== 'user');
             if (aSect) aSect.classList.toggle('hidden', tab !== 'admin');
+            if (mSect) mSect.classList.toggle('hidden', tab !== 'manager');
             if (uTab) uTab.classList.toggle('tab-active', tab === 'user');
             if (aTab) aTab.classList.toggle('tab-active', tab === 'admin');
+            if (mTab) mTab.classList.toggle('tab-active', tab === 'manager');
             if (tab === 'admin') { refreshStatuses(); renderAdminLists(); renderAssignments(); }
+            if (tab === 'manager') { renderManagerDashboard(); }
             if (tab === 'user') { filterUserProjects(); renderGrid(); }
         }
         function calcTotal() {

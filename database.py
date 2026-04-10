@@ -198,7 +198,8 @@ class Database:
                 "companies": MockCollection("companies", self),
                 "projects": MockCollection("projects", self),
                 "user_assignments": MockCollection("user_assignments", self),
-                "timesheet_status": MockCollection("timesheet_status", self)
+                "timesheet_status": MockCollection("timesheet_status", self),
+                "timesheet_history": MockCollection("timesheet_history", self)
             }
             self._load_from_disk()
         else:

@@ -15,7 +15,8 @@ from google.cloud import firestore
 
 from models import (
     TimeEntry, TimeEntryResponse, PROJECT_ACCOUNT_MAP,
-    Company, Project, UserAssignment, TimesheetStatus
+    Company, Project, UserAssignment, TimesheetStatus,
+    TimesheetWorkflowStatus, ApprovalStatus, TimesheetHistory
 )
 from database import db_instance as db
 from excel_engine import (
@@ -33,15 +34,72 @@ COLLECTIONS: Dict[str, str] = {
     "companies": "companies",
     "projects": "projects",
     "assignments": "user_assignments",
-    "status": "timesheet_status"
+    "status": "timesheet_status",
+    "history": "timesheet_history"
 }
 
 # --- Routers ---
 admin_router = APIRouter(prefix="/admin", tags=["Admin"])
+manager_router = APIRouter(prefix="/manager", tags=["Manager"])
 entries_router = APIRouter(prefix="/entries", tags=["Entries"])
 reports_router = APIRouter(prefix="/reports", tags=["Reports"])
 
-# --- Sync Route (Placed before other routes for priority) ---
+# --- Workflow Helpers ---
+
+async def update_timesheet_rollup(user_id: str, period_start: date):
+    """
+    Recalculate the overall timesheet status based on individual entry statuses.
+    """
+    month_start = datetime.combine(period_start, datetime.min.time())
+    month_end = (month_start + timedelta(days=32)).replace(day=1)
+    
+    entries = db.collection(COLLECTIONS["entries"])\
+        .where("user_id", "==", user_id)\
+        .where("date", ">=", month_start)\
+        .where("date", "<", month_end)\
+        .stream()
+    
+    entry_list = [e.to_dict() for e in entries]
+    if not entry_list:
+        return
+    
+    doc_id = f"{user_id}_{period_start.isoformat()}"
+    status_ref = db.collection(COLLECTIONS["status"]).document(doc_id)
+    status_doc = status_ref.get()
+    
+    current_status = status_doc.to_dict() if status_doc else {"status": TimesheetWorkflowStatus.DRAFT}
+    
+    # If it's already approved/locked by admin, don't auto-downgrade unless explicitly handled
+    if current_status.get("status") == TimesheetWorkflowStatus.APPROVED:
+        return
+
+    any_rejected = any(e.get("approval_status") == ApprovalStatus.REJECTED for e in entry_list)
+    all_approved = all(e.get("approval_status") == ApprovalStatus.APPROVED for e in entry_list)
+    
+    new_status = current_status.get("status", TimesheetWorkflowStatus.DRAFT)
+    
+    if any_rejected:
+        new_status = TimesheetWorkflowStatus.REJECTED
+    elif all_approved and new_status == TimesheetWorkflowStatus.SUBMITTED:
+        new_status = TimesheetWorkflowStatus.APPROVED
+
+    if new_status != current_status.get("status"):
+        status_ref.update({
+            "status": new_status,
+            "updated_at": datetime.now()
+        })
+        # Log History
+        db.collection(COLLECTIONS["history"]).document().set({
+            "user_id": user_id,
+            "period_start": month_start,
+            "old_status": current_status.get("status"),
+            "new_status": new_status,
+            "changed_by": "system_rollup",
+            "timestamp": datetime.now(),
+            "comment": "Automatic status rollup based on entry approvals"
+        })
+
+# --- Sync Route ---
 
 @app.post("/sync-week")
 async def sync_week(user_id: str, start_date: date, entries: List[Dict[str, Any]] = Body(...)) -> Dict[str, str]:
@@ -84,8 +142,15 @@ async def sync_week(user_id: str, start_date: date, entries: List[Dict[str, Any]
         if isinstance(e_date, str):
             e_date = datetime.strptime(e_date, '%Y-%m-%d').date()
         
+        # Fetch manager_id from project if not provided
+        if not entry_data.get('manager_id'):
+            p_doc = db.collection(COLLECTIONS["projects"]).document(entry_data['project_id']).get()
+            if p_doc:
+                entry_data['manager_id'] = p_doc.to_dict().get('manager_id')
+
         entry_data['id'] = ref.id
         entry_data['date'] = datetime.combine(e_date, datetime.min.time())
+        entry_data['approval_status'] = entry_data.get('approval_status', ApprovalStatus.PENDING)
         batch.set(ref, entry_data)
     
     batch.commit()
@@ -187,8 +252,64 @@ async def lock_timesheet(status: TimesheetStatus, admin_user_id: str) -> Dict[st
     status_dict['locked_by'] = admin_user_id
     status_dict['period_start'] = datetime.combine(status.period_start, datetime.min.time())
     status_dict['updated_at'] = datetime.now()
+    status_dict['status'] = TimesheetWorkflowStatus.APPROVED
     doc_ref.set(status_dict)
     return {"status": "locked"}
+
+# --- Manager Routes ---
+
+@manager_router.get("/pending")
+async def get_pending_approvals(manager_id: str) -> List[Dict[str, Any]]:
+    """
+    Get all entries assigned to a manager that are pending approval.
+    """
+    entries = db.collection(COLLECTIONS["entries"])\
+        .where("manager_id", "==", manager_id)\
+        .where("approval_status", "==", ApprovalStatus.PENDING)\
+        .stream()
+    return [{**e.to_dict(), "id": e.id} for e in entries]
+
+@manager_router.post("/approve-entry/{entry_id}")
+async def approve_entry(entry_id: str, manager_id: str) -> Dict[str, str]:
+    entry_ref = db.collection(COLLECTIONS["entries"]).document(entry_id)
+    entry = entry_ref.get()
+    if not entry:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    
+    data = entry.to_dict()
+    entry_ref.update({
+        "approval_status": ApprovalStatus.APPROVED,
+        "approved_at": datetime.now(),
+        "updated_at": datetime.now()
+    })
+    
+    # Trigger rollup
+    e_date = data['date']
+    if isinstance(e_date, str): e_date = datetime.fromisoformat(e_date)
+    await update_timesheet_rollup(data['user_id'], date(e_date.year, e_date.month, 1))
+    
+    return {"status": "approved"}
+
+@manager_router.post("/reject-entry/{entry_id}")
+async def reject_entry(entry_id: str, manager_id: str, comment: str = Body(..., embed=True)) -> Dict[str, str]:
+    entry_ref = db.collection(COLLECTIONS["entries"]).document(entry_id)
+    entry = entry_ref.get()
+    if not entry:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    
+    data = entry.to_dict()
+    entry_ref.update({
+        "approval_status": ApprovalStatus.REJECTED,
+        "manager_comment": comment,
+        "updated_at": datetime.now()
+    })
+    
+    # Trigger rollup
+    e_date = data['date']
+    if isinstance(e_date, str): e_date = datetime.fromisoformat(e_date)
+    await update_timesheet_rollup(data['user_id'], date(e_date.year, e_date.month, 1))
+    
+    return {"status": "rejected"}
 
 # --- Entries Routes ---
 
@@ -200,24 +321,44 @@ async def get_my_status(user_id: str, month: int, year: int) -> Dict[str, Any]:
         doc = db.collection(COLLECTIONS["status"]).document(doc_id).get()
         if doc: return doc.to_dict()
     except: pass
-    return {"user_id": user_id, "period_start": start.date(), "is_finished": False, "is_locked": False}
+    return {"user_id": user_id, "period_start": start.date(), "status": TimesheetWorkflowStatus.DRAFT, "is_finished": False, "is_locked": False}
 
-@entries_router.post("/finish")
-async def finish_timesheet(user_id: str, month: int, year: int, finished: bool) -> Dict[str, str]:
+@entries_router.post("/submit")
+async def submit_timesheet(user_id: str, month: int, year: int) -> Dict[str, str]:
     start = datetime(year, month, 1)
     doc_id = f"{user_id}_{start.date().isoformat()}"
     doc_ref = db.collection(COLLECTIONS["status"]).document(doc_id)
+    
     try:
         doc = doc_ref.get()
-        existing = doc.to_dict() if doc else None
-        if existing and existing.get("is_locked"):
-            raise HTTPException(status_code=403, detail="Period Locked")
+        existing = doc.to_dict() if doc else {"user_id": user_id, "period_start": start}
+        if existing.get("status") == TimesheetWorkflowStatus.APPROVED:
+            raise HTTPException(status_code=403, detail="Period already approved and locked")
     except HTTPException as e: raise e
     except:
         existing = {"user_id": user_id, "period_start": start}
-    existing.update({"is_finished": finished, "updated_at": datetime.now(), "period_start": start})
+    
+    old_status = existing.get("status", TimesheetWorkflowStatus.DRAFT)
+    existing.update({
+        "status": TimesheetWorkflowStatus.SUBMITTED, 
+        "is_finished": True, 
+        "updated_at": datetime.now(), 
+        "period_start": start
+    })
     doc_ref.set(existing)
-    return {"status": "updated"}
+    
+    # Log History
+    db.collection(COLLECTIONS["history"]).document().set({
+        "user_id": user_id,
+        "period_start": start,
+        "old_status": old_status,
+        "new_status": TimesheetWorkflowStatus.SUBMITTED,
+        "changed_by": user_id,
+        "timestamp": datetime.now(),
+        "comment": "Timesheet submitted for approval"
+    })
+    
+    return {"status": "submitted"}
 
 @entries_router.get("", response_model=List[TimeEntryResponse])
 async def get_entries(user_id: str, start_date: Optional[date] = None, end_date: Optional[date] = None) -> List[Dict[str, Any]]:
@@ -285,6 +426,7 @@ async def get_team_report(user_id: str, month: int, year: int) -> Response:
 
 # --- Main App ---
 app.include_router(admin_router)
+app.include_router(manager_router)
 app.include_router(entries_router)
 app.include_router(reports_router)
 
