@@ -3,9 +3,9 @@
 File: README.md
 Description: Institutional documentation for the IRI Time Entry & Reporting Portal.
 Author: Roo Code / Elite Python Architect
-Version: 3.0.0
-Date: 2026-04-10
-Notes: Enhanced with Manager Approvals and Workflow states.
+Version: 4.0.0
+Date: 2026-04-14
+Notes: Updated with Scalable Modular Architecture and Admin Auditing workflows.
 ==============================================================================
 )
 
@@ -17,56 +17,61 @@ A professional institutional management system developed for the **Informatics R
 
 ### For Staff (Timesheet)
 *   **Weekly Grid Entry**: Intuitive weekly interface to log hours against projects with detailed work comments.
-*   **Approval Feedback**: Real-time visibility into entry status (Approved/Rejected) with manager comments directly in the grid.
-*   **Workflow States**: Transition through `Draft`, `Submitted`, `Approved`, and `Rejected` states.
-*   **Monthly Summary**: High-level dashboard to view aggregated hours for the current month.
+*   **Locked Day Indicators**: Visual shading for days belonging to locked months in a mixed-month week.
+*   **Status Visibility**: Real-time status badges (Draft, Submitted, Approved, Rejected) directly in the Monthly Summary.
+*   **Approval Feedback**: Immediate visibility into manager comments for rejected entries.
 
 ### For Project Managers (Manager Tab)
-*   **Granular Approvals**: Review and approve/reject individual time entries for assigned projects.
-*   **Feedback Loop**: Provide specific rejection reasons that are immediately visible to staff.
-*   **Consolidated Dashboard**: Single view to manage all pending time obligations across multiple staff members.
+*   **Consolidated Project Approvals**: Multi-month blocks for the same project are grouped into single cards for efficient review.
+*   **Bulk Approval**: Approve or reject all pending periods for a project with one click.
+*   **Detail Drilling**: Expandable monthly detail views with daily breakdowns.
 
 ### For Administrators (Admin Tab)
-*   **Portfolio Configuration**: Full management of Entities and Projects, including **Manager Assignments** for approval routing.
-*   **System Operations**: Monitor overall staff lifecycle status and perform final monthly locks.
-*   **Automated Reporting**: One-click generation of institutional Excel reports (LDH Weekly/Monthly, Internal, Customer).
+*   **Auditing Mode**: View any staff member's timesheet in a read-only "Audit Mode" to verify entries.
+*   **Lifecycle Management**: Direct Lock/Unlock controls for staff periods.
+*   **Audit-Return Workflow**: Ability to unlock an approved timesheet and explicitly reject it to return it to the manager/user.
+*   **Automated Reporting**: Generation of institutional Excel reports (LDH Weekly/Monthly, Internal, Customer).
 
 ---
 
 ## 🏗️ Architecture
 
-The system follows a clean, modular architecture with project-specific approval routing.
+The system utilizes a scalable, modular architecture with clear separation of concerns.
 
 ```mermaid
 graph TD
     subgraph Frontend [Portal UI - HTML5/Tailwind]
         A[Staff View] --> B[Weekly Grid]
-        M[Manager View] --> N[Approval Dashboard]
-        D[Admin View] --> G[Report Engine]
+        A --> C[Monthly Summary]
+        M[Manager View] --> N[Grouped Approval Dashboard]
+        D[Admin View] --> E[Auditing Mode]
+        D --> G[Report Engine]
     end
 
-    subgraph Backend [FastAPI Application]
-        H[API Router] --> I[Entries Router]
-        H --> J[Manager Router]
-        H --> K[Admin Router]
-        L[Workflow Engine] --> I & J
+    subgraph Backend [FastAPI Application - v4.x]
+        MAIN[main.py] --> R_ADMIN[api.routers.admin]
+        MAIN --> R_MGR[api.routers.manager]
+        MAIN --> R_ENT[api.routers.entries]
+        MAIN --> R_RPT[api.routers.reports]
+        
+        R_ADMIN & R_MGR & R_ENT --> SERVICE[api.services.timesheet_service]
+        SERVICE --> DB_CORE[api.core.database]
     end
 
     subgraph Persistence [Data Layer]
-        M2[Database Layer] --> N2{LOCAL_TESTING?}
-        N2 -- Yes --> O[Disk Persistence - JSON]
+        DB_CORE --> N2{LOCAL_TESTING?}
+        N2 -- Yes --> O[Disk Persistence - local_db.json]
         N2 -- No --> P[Google Cloud Firestore]
     end
 
-    B & N & G --> H
-    I & J & K --> M2
+    B & N & G & E --> Backend
 ```
 
 ---
 
-## 🔄 Approval Workflow
+## 🔄 Lifecycle Workflow
 
-The following diagram illustrates the project-specific approval cycle.
+The following diagram illustrates the complete timesheet lifecycle, including administrative overrides.
 
 ```mermaid
 sequenceDiagram
@@ -75,22 +80,42 @@ sequenceDiagram
     participant Admin
     participant System
 
-    Note over Staff: Weekly Entry
+    Note over Staff: Active Entry
     Staff->>System: Submit Month (Status: SUBMITTED)
     
     Note over Manager: Review Cycle
-    Manager->>System: Approve Project A Entry
-    Manager->>System: Reject Project B Entry (Feedback: "Fix description")
+    Manager->>System: Approve Project Group (Status: APPROVED)
     
-    System-->>Staff: Notify: REJECTED status in Grid
+    Note over Admin: Auditing & Finalization
+    Admin->>System: Lock Period (Status: LOCKED)
+    
+    Note over Admin: Reversion Workflow
+    Admin->>System: Unlock Period (Status: SUBMITTED, is_locked: false)
+    Admin->>System: Audit Reject (Status: REJECTED)
+    System-->>Staff: Notify: REJECTED status visible
     Staff->>System: Correct & Resubmit
-    
-    Note over System: Automated Rollup
-    System->>System: Check: All entries Approved?
-    System-->>Admin: Mark Month as APPROVED
-    
-    Note over Admin: Finalization
-    Admin->>System: Lock Period & Generate Reports
+```
+
+---
+
+## 📂 Directory Structure
+
+```text
+/api
+  /core
+    database.py          # Database connectivity and collection mapping
+  /models
+    timesheet.py         # Pydantic domain models and Enums
+  /routers
+    admin.py             # Administrator operations
+    manager.py           # Manager approval workflows
+    entries.py           # User time entry and sync
+    reports.py           # Excel generation endpoints
+  /services
+    timesheet_service.py # Business logic and validations
+main.py                  # FastAPI Entrypoint
+index.html               # Single Page Application Frontend
+excel_engine.py          # Specialized Excel generation logic
 ```
 
 ---
@@ -120,7 +145,7 @@ sequenceDiagram
 ## 🚢 Deployment
 Designed for **Google Cloud Run** with **Cloud Firestore**.
 1.  **IAM**: Service account requires `roles/datastore.user`.
-2.  **Secrets**: Use GCP Secret Manager for env vars.
+2.  **Secrets**: Use GCP Secret Manager for `LOCAL_TESTING=false`.
 
 ---
 
@@ -131,8 +156,8 @@ Every system file maintains the following header for institutional tracking:
 # File: <filename>
 # Description: <description>
 # Author: Roo Code / Elite Python Architect
-# Version: 3.0.0
-# Date: 2026-04-10
+# Version: 4.x.x
+# Date: YYYY-MM-DD
 # Notes: <Notes>
 # ==============================================================================
 ```
